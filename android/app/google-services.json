@@ -1,0 +1,106 @@
+{
+  "project_info": {
+    "project_number": "340655515389",
+    "project_id": "truckmitr-728e5",
+    "storage_bucket": "truckmitr-728e5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:340655515389:android:ba7c65d512b1a52b920094",
+        "android_client_info": {
+          "package_name": "com.testing"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "340655515389-vnqbvpgcedbuf9a6el6ha3cfmagsnt00.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDk-ihY0btYWCnew-KKda4W_PZWUXVO82I"
+        },
+        {
+          "current_key": "AIzaSyCjnRRjhyPaOnsCsAuwKCCNIYfxo8Q8os0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "340655515389-vnqbvpgcedbuf9a6el6ha3cfmagsnt00.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:340655515389:android:6ac79a75dcc56c9b920094",
+        "android_client_info": {
+          "package_name": "com.tmconnect"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "340655515389-vnqbvpgcedbuf9a6el6ha3cfmagsnt00.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDk-ihY0btYWCnew-KKda4W_PZWUXVO82I"
+        },
+        {
+          "current_key": "AIzaSyCjnRRjhyPaOnsCsAuwKCCNIYfxo8Q8os0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "340655515389-vnqbvpgcedbuf9a6el6ha3cfmagsnt00.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:340655515389:android:2a519db0de7a5dda920094",
+        "android_client_info": {
+          "package_name": "com.truckmitr"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "340655515389-vnqbvpgcedbuf9a6el6ha3cfmagsnt00.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDk-ihY0btYWCnew-KKda4W_PZWUXVO82I"
+        },
+        {
+          "current_key": "AIzaSyCjnRRjhyPaOnsCsAuwKCCNIYfxo8Q8os0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "340655515389-vnqbvpgcedbuf9a6el6ha3cfmagsnt00.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

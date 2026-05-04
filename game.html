@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hill Climb Racing - Ultra HD</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@700;900&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Nunito', sans-serif;
+        }
+
+        #gameWrapper {
+            position: relative;
+            width: 1400px;
+            height: 800px;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 0 80px #ff6b0088, 0 0 150px #7c3aed44, inset 0 0 100px rgba(0,0,0,0.3);
+            border: 4px solid #ff6b00;
+        }
+
+        canvas {
+            display: block;
+            background: linear-gradient(180deg, #87CEEB 0%, #E0F6FF 100%);
+            image-rendering: -webkit-optimize-contrast;
+            image-rendering: crisp-edges;
+        }
+
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 20px 25px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .hud-panel {
+            background: linear-gradient(135deg, rgba(0, 0, 0, 0.75), rgba(20, 20, 40, 0.65));
+            border-radius: 16px;
+            padding: 12px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+
+        .hud-label {
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 2.5px;
+            color: #bbb;
+            font-family: 'Nunito', sans-serif;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .hud-value {
+            font-family: 'Bangers', cursive;
+            font-size: 32px;
+            letter-spacing: 2px;
+            color: #fff;
+            text-shadow: 0 3px 8px rgba(0,0,0,0.6), 0 0 20px rgba(255,255,255,0.3);
+        }
+
+        #coinsDisplay .hud-value {
+            color: #ffd700;
+            text-shadow: 0 3px 8px rgba(0,0,0,0.6), 0 0 20px #ffd70088;
+        }
+
+        #fuelBar-container {
+            width: 160px;
+        }
+
+        .bar-bg {
+            width: 100%;
+            height: 16px;
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 8px;
+            overflow: hidden;
+            margin-top: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: inset 0 2px 8px rgba(0,0,0,0.5);
+        }
+
+        .bar-fill {
+            height: 100%;
+            border-radius: 8px;
+            transition: width 0.2s ease;
+            box-shadow: 0 0 10px rgba(255,255,255,0.4), inset 0 1px 0 rgba(255,255,255,0.3);
+        }
+
+        #fuelFill {
+            background: linear-gradient(90deg, #f97316, #facc15, #fbbf24);
+        }
+
+        #speedFill {
+            background: linear-gradient(90deg, #22d3ee, #6366f1, #8b5cf6);
+        }
+
+        #controls-hint {
+            position: absolute;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(135deg, rgba(0, 0, 0, 0.7), rgba(20, 20, 40, 0.6));
+            color: #ddd;
+            font-size: 14px;
+            padding: 8px 20px;
+            border-radius: 25px;
+            letter-spacing: 1.5px;
+            pointer-events: none;
+            z-index: 10;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+        }
+
+        #overlayScreen {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(10, 5, 25, 0.92), rgba(30, 20, 50, 0.88));
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            backdrop-filter: blur(8px);
+        }
+
+        #overlayScreen h1 {
+            font-family: 'Bangers', cursive;
+            font-size: 80px;
+            color: #ff6b00;
+            text-shadow: 0 0 30px #ff6b00aa, 0 0 60px #ff6b0066, 6px 6px 0 #000, 8px 8px 20px rgba(0,0,0,0.8);
+            letter-spacing: 8px;
+            margin-bottom: 10px;
+            animation: glow 2s ease-in-out infinite;
+        }
+
+        @keyframes glow {
+            0%, 100% { text-shadow: 0 0 30px #ff6b00aa, 0 0 60px #ff6b0066, 6px 6px 0 #000; }
+            50% { text-shadow: 0 0 50px #ff6b00ff, 0 0 80px #ff6b0088, 6px 6px 0 #000; }
+        }
+
+        #overlayScreen p {
+            color: #ddd;
+            font-size: 18px;
+            margin-bottom: 40px;
+            letter-spacing: 1.5px;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+        }
+
+        #overlayScreen .stat-row {
+            display: flex;
+            gap: 40px;
+            margin-bottom: 40px;
+        }
+
+        .stat-box {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 16px;
+            padding: 18px 28px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1);
+        }
+
+        .stat-box .s-val {
+            font-family: 'Bangers', cursive;
+            font-size: 44px;
+            color: #ffd700;
+            text-shadow: 0 0 20px #ffd70088, 0 3px 8px rgba(0,0,0,0.6);
+        }
+
+        .stat-box .s-lbl {
+            font-size: 13px;
+            color: #999;
+            text-transform: uppercase;
+            letter-spacing: 2.5px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+        }
+
+        #startBtn {
+            background: linear-gradient(135deg, #ff6b00, #ff9500, #ffb700);
+            color: #fff;
+            border: none;
+            font-family: 'Bangers', cursive;
+            font-size: 34px;
+            letter-spacing: 5px;
+            padding: 18px 64px;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 0 40px #ff6b0088, 0 8px 24px rgba(0,0,0,0.4), inset 0 2px 0 rgba(255,255,255,0.3);
+            transition: transform 0.2s, box-shadow 0.2s;
+            text-shadow: 0 3px 8px rgba(0,0,0,0.4);
+        }
+
+        #startBtn:hover {
+            transform: scale(1.08) translateY(-2px);
+            box-shadow: 0 0 60px #ff6b00cc, 0 12px 32px rgba(0,0,0,0.5);
+        }
+
+        #distDisplay {
+            color: #22d3ee;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="gameWrapper">
+        <canvas id="gameCanvas" width="1400" height="800"></canvas>
+
+        <div id="hud">
+            <div class="hud-panel">
+                <div class="hud-label">⛽ Fuel</div>
+                <div class="bar-bg" style="width:150px">
+                    <div class="bar-fill" id="fuelFill" style="width:100%"></div>
+                </div>
+                <div class="hud-label" style="margin-top:6px">🏎 Speed</div>
+                <div class="bar-bg" style="width:150px">
+                    <div class="bar-fill" id="speedFill" style="width:0%"></div>
+                </div>
+            </div>
+
+            <div class="hud-panel" id="distDisplay">
+                <div class="hud-label">📏 Distance</div>
+                <div class="hud-value" id="distVal">0 m</div>
+            </div>
+
+            <div class="hud-panel" id="coinsDisplay">
+                <div class="hud-label">🪙 Coins</div>
+                <div class="hud-value" id="coinsVal">0</div>
+            </div>
+        </div>
+
+        <div id="controls-hint">← BRAKE &nbsp;|&nbsp; → ACCELERATE &nbsp;|&nbsp; Arrow Keys or A/D</div>
+
+        <div id="overlayScreen">
+            <h1>HILL CLIMB RACING</h1>
+            <p>Ultra HD Edition — Collect coins, conquer the hills!</p>
+            <div class="stat-row" id="statsRow" style="display:none">
+                <div class="stat-box">
+                    <div class="s-val" id="finalDist">0m</div>
+                    <div class="s-lbl">Distance</div>
+                </div>
+                <div class="stat-box">
+                    <div class="s-val" id="finalCoins">0</div>
+                    <div class="s-lbl">Coins</div>
+                </div>
+            </div>
+            <button id="startBtn">START GAME</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+
+        // Enable HD rendering
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        canvas.style.width = W + 'px';
+        canvas.style.height = H + 'px';
+        ctx.scale(dpr, dpr);
+
+        // ── State ──────────────────────────────────────────────────────────────
+        let keys = {};
+        let gameRunning = false;
+        let distance = 0, coins = 0, fuel = 100;
+        let cameraX = 0;
+        let time = 0;
+
+        // Physics constants - More realistic
+        const GRAVITY = 0.6;
+        const MAX_SPEED = 11;
+        const ACCEL = 0.32;
+        const BRAKE = 0.26;
+        const FRICTION = 0.018;
+        const AIR_RESISTANCE = 0.002;
+
+        // ── Terrain with HD Graphics ───────────────────────────────────────────
+        const SEG_W = 100;
+        let terrainPoints = [];
+        let terrainSeed = 0;
+
+        function noise(x) {
+            const s = Math.sin(x * 127.1 + terrainSeed) * 43758.5453;
+            return s - Math.floor(s);
+        }
+
+        // Smooth interpolation using Catmull-Rom spline
+        function catmullRom(p0, p1, p2, p3, t) {
+            const t2 = t * t;
+            const t3 = t2 * t;
+            return 0.5 * (
+                (2 * p1) +
+                (-p0 + p2) * t +
+                (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+                (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+            );
+        }
+
+        function genTerrain(startX, count) {
+            for (let i = 0; i < count; i++) {
+                const xi = startX + i;
+                const px = xi * SEG_W;
+                let py = H * 0.58;
+                // Smooth layered hills
+                py -= Math.sin(xi * 0.1) * 90;
+                py -= Math.sin(xi * 0.04 + 1.2) * 130;
+                py -= noise(xi * 0.15) * 50;
+                py -= Math.sin(xi * 0.25 + 3) * 35;
+                // clamp
+                py = Math.max(H * 0.25, Math.min(H * 0.72, py));
+                terrainPoints.push({ x: px, y: py });
+            }
+        }
+
+        function initTerrain() {
+            terrainPoints = [];
+            terrainSeed = Math.random() * 1000;
+            // Flat start
+            for (let i = 0; i < 10; i++) terrainPoints.push({ x: i * SEG_W, y: H * 0.62 });
+            genTerrain(10, 600);
+        }
+
+        function getTerrainY(px) {
+            const idx = px / SEG_W;
+            const i = Math.floor(idx);
+            
+            if (i < 0) return H * 0.62;
+            if (i >= terrainPoints.length - 1) {
+                genTerrain(terrainPoints.length, 100);
+            }
+            
+            // Get 4 control points for smooth interpolation
+            const i0 = Math.max(0, i - 1);
+            const i1 = Math.min(terrainPoints.length - 1, i);
+            const i2 = Math.min(terrainPoints.length - 1, i + 1);
+            const i3 = Math.min(terrainPoints.length - 1, i + 2);
+            
+            const t = idx - i;
+            
+            // Use Catmull-Rom spline for smooth curves
+            return catmullRom(
+                terrainPoints[i0].y,
+                terrainPoints[i1].y,
+                terrainPoints[i2].y,
+                terrainPoints[i3].y,
+                t
+            );
+        }
+
+        function getSlope(px) {
+            const delta = 10;
+            const dy = getTerrainY(px + delta) - getTerrainY(px - delta);
+            return Math.atan2(dy, delta * 2);
+        }
+
+        // ── Car with HD Graphics ───────────────────────────────────────────────
+        const car = {
+            x: 250, y: 350,
+            vx: 0, vy: 0,
+            angle: 0, angVel: 0,
+            w: 110, h: 48,
+            onGround: false,
+            wheelR: 18,
+            wheelAngle: 0,
+            flip: false,
+        };
+
+        // Wheel positions relative to car center
+        const WHEEL_OFFSETS = [{ dx: -32, dy: 18 }, { dx: 32, dy: 18 }];
+
+        function getWheelWorld(i) {
+            const wo = WHEEL_OFFSETS[i];
+            const ca = Math.cos(car.angle), sa = Math.sin(car.angle);
+            return {
+                x: car.x + wo.dx * ca - wo.dy * sa,
+                y: car.y + wo.dx * sa + wo.dy * ca
+            };
+        }
+
+        function resetCar() {
+            car.x = 250; car.y = 350;
+            car.vx = 0; car.vy = 0;
+            car.angle = 0; car.angVel = 0;
+            car.onGround = false;
+            car.wheelAngle = 0;
+            car.flip = false;
+        }
+
+        // ── Collectibles ───────────────────────────────────────────────────────
+        let coinList = [], fuelCans = [];
+
+        function spawnCollectibles() {
+            coinList = [];
+            fuelCans = [];
+            for (let i = 0; i < 400; i++) {
+                const px = 600 + i * 140 + Math.random() * 80;
+                coinList.push({ x: px, y: getTerrainY(px) - 45 - Math.random() * 25, collected: false });
+            }
+            for (let i = 0; i < 80; i++) {
+                const px = 800 + i * 700 + Math.random() * 250;
+                fuelCans.push({ x: px, y: getTerrainY(px) - 35, collected: false });
+            }
+        }
+
+        // ── Clouds & BG ────────────────────────────────────────────────────────
+        let clouds = [];
+        function initClouds() {
+            clouds = [];
+            for (let i = 0; i < 18; i++) {
+                clouds.push({
+                    x: Math.random() * 7000,
+                    y: 50 + Math.random() * 180,
+                    w: 100 + Math.random() * 160,
+                    speed: 0.08 + Math.random() * 0.12
+                });
+            }
+        }
+
+        // ── HD Particles with realistic physics ────────────────────────────────
+        let particles = [];
+        
+        function spawnExhaust() {
+            const ca = Math.cos(car.angle), sa = Math.sin(car.angle);
+            const ex = car.x - ca * 58 + sa * 8;
+            const ey = car.y - sa * 58 - ca * 8;
+            for (let i = 0; i < 3; i++) {
+                particles.push({
+                    x: ex + (Math.random() - 0.5) * 6,
+                    y: ey + (Math.random() - 0.5) * 6,
+                    vx: -car.vx * 0.25 - Math.random() * 1.5,
+                    vy: -1.8 - Math.random() * 1.2,
+                    life: 1, maxLife: 1,
+                    r: 4 + Math.random() * 6,
+                    type: 'exhaust'
+                });
+            }
+        }
+
+        function spawnDust(wx, wy) {
+            for (let i = 0; i < 4; i++) {
+                particles.push({
+                    x: wx + (Math.random() - 0.5) * 8,
+                    y: wy - Math.random() * 4,
+                    vx: (Math.random() - 0.5) * 3,
+                    vy: -Math.random() * 2.5,
+                    life: 0.9, maxLife: 0.9,
+                    r: 3 + Math.random() * 4,
+                    type: 'dust'
+                });
+            }
+        }
+
+        function spawnSparkles(x, y) {
+            for (let i = 0; i < 8; i++) {
+                const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.3;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * (2 + Math.random() * 2),
+                    vy: Math.sin(angle) * (2 + Math.random() * 2),
+                    life: 0.6, maxLife: 0.6,
+                    r: 2 + Math.random() * 3,
+                    type: 'sparkle'
+                });
+            }
+        }
+
+        // ── Update with Realistic Physics ──────────────────────────────────────
+        function update() {
+            if (!gameRunning) return;
+            time += 0.016;
+
+            const accel = keys['ArrowRight'] || keys['KeyD'] || keys['d'];
+            const brake = keys['ArrowLeft'] || keys['KeyA'] || keys['a'];
+
+            // Fuel consumption
+            if (accel && fuel > 0) {
+                fuel = Math.max(0, fuel - 0.035);
+                if (fuel <= 0) { endGame(); return; }
+            }
+
+            // Horizontal velocity with air resistance
+            if (accel && fuel > 0) {
+                car.vx += ACCEL;
+                if (Math.random() > 0.7) spawnExhaust();
+            } else if (brake) {
+                car.vx -= BRAKE;
+            } else {
+                // Friction and air resistance
+                const resistance = car.onGround ? FRICTION : AIR_RESISTANCE;
+                if (car.vx > 0) car.vx -= resistance + Math.abs(car.vx) * AIR_RESISTANCE;
+                else if (car.vx < 0) car.vx += resistance + Math.abs(car.vx) * AIR_RESISTANCE;
+                if (Math.abs(car.vx) < 0.05) car.vx = 0;
+            }
+            car.vx = Math.max(-MAX_SPEED * 0.6, Math.min(MAX_SPEED, car.vx));
+
+            // Gravity
+            car.vy += GRAVITY;
+
+            // Move car
+            car.x += car.vx;
+            car.y += car.vy;
+
+            // Slope influence
+            const slope = getSlope(car.x);
+
+            // Wheel collision with smooth response
+            car.onGround = false;
+            let groundContact = 0;
+            let avgGroundY = 0;
+            
+            WHEEL_OFFSETS.forEach((wo, i) => {
+                const ww = getWheelWorld(i);
+                const gy = getTerrainY(ww.x);
+                if (ww.y + car.wheelR >= gy) {
+                    const penetration = (ww.y + car.wheelR) - gy;
+                    car.y -= penetration * 0.45; // Smoother correction
+                    car.vy *= -0.18; // Less bouncy
+                    car.onGround = true;
+                    groundContact++;
+                    avgGroundY += gy;
+                    if (Math.random() > 0.88) spawnDust(ww.x, gy);
+                }
+            });
+            
+            if (groundContact > 0) {
+                avgGroundY /= groundContact;
+            }
+
+            // Angular physics - smooth rotation to match terrain
+            if (car.onGround) {
+                const targetAngle = slope;
+                const angleDiff = targetAngle - car.angle;
+                car.angVel += angleDiff * 0.28; // Stronger alignment to terrain
+                car.angVel *= 0.62; // More damping for stability
+                if (accel) car.angVel -= 0.007; // Reduced wheelie tendency
+                if (brake) car.angVel += 0.009;
+            } else {
+                car.angVel *= 0.98; // Air rotation damping
+            }
+            car.angle += car.angVel;
+            car.angle = Math.max(-1.4, Math.min(1.4, car.angle)); // Allow more rotation range
+
+            // Wheel spin
+            if (car.onGround) {
+                car.wheelAngle += car.vx * 0.12;
+            }
+
+            // Flip detection - more forgiving
+            if (Math.abs(car.angle) > 1.5 || (car.y > H + 100 && car.vy > 0)) {
+                endGame(); return;
+            }
+
+            // Camera with smooth follow
+            const targetCameraX = car.x - W * 0.35;
+            cameraX += (targetCameraX - cameraX) * 0.1;
+
+            // Distance
+            distance = Math.max(0, Math.floor((car.x - 250) / 10));
+
+            // Collect coins with sparkle effect
+            coinList.forEach(c => {
+                if (!c.collected && Math.hypot(car.x - c.x, car.y - c.y) < 35) {
+                    c.collected = true;
+                    coins++;
+                    spawnSparkles(c.x, c.y);
+                }
+            });
+
+            // Collect fuel
+            fuelCans.forEach(f => {
+                if (!f.collected && Math.hypot(car.x - f.x, car.y - f.y) < 38) {
+                    f.collected = true;
+                    fuel = Math.min(100, fuel + 35);
+                    spawnSparkles(f.x, f.y);
+                }
+            });
+
+            // Particles with physics
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.08; // Gravity on particles
+                p.vx *= 0.98; // Air resistance
+                p.life -= 0.035;
+            });
+            particles = particles.filter(p => p.life > 0);
+
+            // Clouds drift
+            clouds.forEach(c => {
+                c.x -= c.speed;
+                if (c.x + c.w < 0) c.x = W + 300;
+            });
+
+            // Update HUD
+            document.getElementById('fuelFill').style.width = fuel + '%';
+            document.getElementById('fuelFill').style.background = fuel > 30
+                ? 'linear-gradient(90deg,#f97316,#facc15,#fbbf24)'
+                : 'linear-gradient(90deg,#ef4444,#f97316,#fb923c)';
+            const spd = Math.abs(car.vx) / MAX_SPEED * 100;
+            document.getElementById('speedFill').style.width = spd + '%';
+            document.getElementById('distVal').textContent = distance + ' m';
+            document.getElementById('coinsVal').textContent = coins;
+        }
+
+        // ── HD Draw Functions ──────────────────────────────────────────────────
+        function drawSky() {
+            // Realistic sky gradient
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#1e5a8e');
+            grad.addColorStop(0.3, '#4a90c8');
+            grad.addColorStop(0.6, '#87ceeb');
+            grad.addColorStop(0.85, '#b8e6ff');
+            grad.addColorStop(1, '#d4f1ff');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+            
+            // Sun with glow
+            const sunX = W * 0.8;
+            const sunY = H * 0.15;
+            const sunGlow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 120);
+            sunGlow.addColorStop(0, 'rgba(255, 255, 200, 0.3)');
+            sunGlow.addColorStop(0.5, 'rgba(255, 255, 150, 0.1)');
+            sunGlow.addColorStop(1, 'rgba(255, 255, 100, 0)');
+            ctx.fillStyle = sunGlow;
+            ctx.fillRect(0, 0, W, H);
+            
+            const sunGrad = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 45);
+            sunGrad.addColorStop(0, '#fffef0');
+            sunGrad.addColorStop(0.7, '#ffe680');
+            sunGrad.addColorStop(1, '#ffd740');
+            ctx.fillStyle = sunGrad;
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, 45, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawClouds() {
+            clouds.forEach(c => {
+                const cx = c.x - cameraX * 0.25; // parallax
+                if (cx < -c.w - 100 || cx > W + 100) return;
+                
+                ctx.save();
+                // Cloud shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.05)';
+                ctx.beginPath();
+                ctx.ellipse(cx + 5, c.y + 5, c.w * 0.5, c.w * 0.22, 0, 0, Math.PI * 2);
+                ctx.ellipse(cx + c.w * 0.2 + 5, c.y - c.w * 0.1 + 5, c.w * 0.3, c.w * 0.2, 0, 0, Math.PI * 2);
+                ctx.ellipse(cx - c.w * 0.2 + 5, c.y - c.w * 0.07 + 5, c.w * 0.25, c.w * 0.17, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Cloud with gradient
+                const cloudGrad = ctx.createRadialGradient(cx, c.y - c.w * 0.1, 0, cx, c.y, c.w * 0.6);
+                cloudGrad.addColorStop(0, 'rgba(255,255,255,0.95)');
+                cloudGrad.addColorStop(0.7, 'rgba(245,245,255,0.9)');
+                cloudGrad.addColorStop(1, 'rgba(230,235,245,0.85)');
+                ctx.fillStyle = cloudGrad;
+                ctx.beginPath();
+                ctx.ellipse(cx, c.y, c.w * 0.5, c.w * 0.22, 0, 0, Math.PI * 2);
+                ctx.ellipse(cx + c.w * 0.2, c.y - c.w * 0.1, c.w * 0.3, c.w * 0.2, 0, 0, Math.PI * 2);
+                ctx.ellipse(cx - c.w * 0.2, c.y - c.w * 0.07, c.w * 0.25, c.w * 0.17, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+        }
+
+        function drawMountains() {
+            // Far mountains with atmospheric perspective
+            ctx.fillStyle = '#6b9dc4';
+            ctx.beginPath();
+            ctx.moveTo(0, H);
+            for (let x = 0; x <= W; x += 50) {
+                const px = x + cameraX * 0.12;
+                const my = H * 0.48 - Math.sin(px * 0.004 + 1) * 120 - Math.sin(px * 0.008) * 70;
+                ctx.lineTo(x, my);
+            }
+            ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+            
+            // Mid mountains
+            ctx.fillStyle = '#5a8db8';
+            ctx.beginPath();
+            ctx.moveTo(0, H);
+            for (let x = 0; x <= W; x += 40) {
+                const px = x + cameraX * 0.2;
+                const my = H * 0.52 - Math.sin(px * 0.006 + 2) * 110 - Math.sin(px * 0.011) * 60;
+                ctx.lineTo(x, my);
+            }
+            ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+            
+            // Near mountains
+            ctx.fillStyle = '#4a7da8';
+            ctx.beginPath();
+            ctx.moveTo(0, H);
+            for (let x = 0; x <= W; x += 35) {
+                const px = x + cameraX * 0.3;
+                const my = H * 0.56 - Math.sin(px * 0.008 + 3) * 100 - Math.sin(px * 0.014) * 55;
+                ctx.lineTo(x, my);
+            }
+            ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+        }
+
+        function worldToScreen(wx, wy) {
+            return { sx: wx - cameraX, sy: wy };
+        }
+
+        function drawTerrain() {
+            if (terrainPoints.length < 2) return;
+
+            const startIdx = Math.max(0, Math.floor(cameraX / SEG_W) - 4);
+            const endIdx = Math.min(terrainPoints.length - 1, startIdx + Math.ceil(W / SEG_W) + 8);
+
+            // Grass surface with HD smooth curves
+            ctx.beginPath();
+            const p0 = worldToScreen(terrainPoints[startIdx].x, terrainPoints[startIdx].y);
+            ctx.moveTo(p0.sx, H);
+            ctx.lineTo(p0.sx, p0.sy);
+            
+            // Draw ultra-smooth curve using many interpolated points
+            for (let i = startIdx; i < endIdx; i++) {
+                const steps = 12; // More interpolation for smoother curves
+                for (let s = 0; s < steps; s++) {
+                    const t = s / steps;
+                    const px = terrainPoints[i].x + (terrainPoints[i + 1].x - terrainPoints[i].x) * t;
+                    const py = getTerrainY(px);
+                    const p = worldToScreen(px, py);
+                    ctx.lineTo(p.sx, p.sy);
+                }
+            }
+            
+            const pe = worldToScreen(terrainPoints[endIdx].x, terrainPoints[endIdx].y);
+            ctx.lineTo(pe.sx, pe.sy);
+            ctx.lineTo(pe.sx, H);
+            ctx.closePath();
+
+            // Realistic terrain gradient with multiple layers
+            const terrGrad = ctx.createLinearGradient(0, H * 0.35, 0, H);
+            terrGrad.addColorStop(0, '#6db84d');
+            terrGrad.addColorStop(0.05, '#5da83f');
+            terrGrad.addColorStop(0.1, '#4d9830');
+            terrGrad.addColorStop(0.18, '#9b7520');
+            terrGrad.addColorStop(0.3, '#8a6618');
+            terrGrad.addColorStop(1, '#6b4f10');
+            ctx.fillStyle = terrGrad;
+            ctx.fill();
+
+            // Grass top line with highlight - ultra smooth
+            ctx.beginPath();
+            ctx.moveTo(p0.sx, p0.sy);
+            for (let i = startIdx; i < endIdx; i++) {
+                const steps = 12;
+                for (let s = 0; s < steps; s++) {
+                    const t = s / steps;
+                    const px = terrainPoints[i].x + (terrainPoints[i + 1].x - terrainPoints[i].x) * t;
+                    const py = getTerrainY(px);
+                    const p = worldToScreen(px, py);
+                    ctx.lineTo(p.sx, p.sy);
+                }
+            }
+            ctx.strokeStyle = '#8ed865';
+            ctx.lineWidth = 5;
+            ctx.stroke();
+            
+            // Grass shadow line
+            ctx.beginPath();
+            ctx.moveTo(p0.sx, p0.sy + 3);
+            for (let i = startIdx; i < endIdx; i++) {
+                const steps = 12;
+                for (let s = 0; s < steps; s++) {
+                    const t = s / steps;
+                    const px = terrainPoints[i].x + (terrainPoints[i + 1].x - terrainPoints[i].x) * t;
+                    const py = getTerrainY(px) + 3;
+                    const p = worldToScreen(px, py);
+                    ctx.lineTo(p.sx, p.sy);
+                }
+            }
+            ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Rocks and details
+            for (let i = startIdx; i < endIdx; i += 3) {
+                if (i >= terrainPoints.length) break;
+                const p = worldToScreen(terrainPoints[i].x, terrainPoints[i].y);
+                
+                // Rock with gradient
+                const rockGrad = ctx.createRadialGradient(p.sx + 8, p.sy, 0, p.sx + 10, p.sy + 3, 10);
+                rockGrad.addColorStop(0, '#a89080');
+                rockGrad.addColorStop(0.7, '#8a7060');
+                rockGrad.addColorStop(1, '#6a5040');
+                ctx.fillStyle = rockGrad;
+                ctx.beginPath();
+                ctx.ellipse(p.sx + 10, p.sy + 3, 8, 5, 0.3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Rock highlight
+                ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                ctx.beginPath();
+                ctx.ellipse(p.sx + 8, p.sy + 1, 3, 2, 0.3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // Grass blades
+            for (let i = startIdx; i < endIdx; i += 2) {
+                if (i >= terrainPoints.length) break;
+                const px = terrainPoints[i].x + (i * 17) % 40;
+                const py = getTerrainY(px);
+                const p = worldToScreen(px, py);
+                
+                ctx.strokeStyle = `rgba(${100 + (i % 30)}, ${180 + (i % 20)}, ${80 + (i % 25)}, 0.6)`;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(p.sx, p.sy);
+                ctx.lineTo(p.sx + Math.sin(time * 2 + i) * 2, p.sy - 8 - (i % 5));
+                ctx.stroke();
+            }
+        }
+
+        function drawCoin(c) {
+            if (c.collected) return;
+            const s = worldToScreen(c.x, c.y);
+            const t = Date.now() / 1000;
+            const bob = Math.sin(t * 3 + c.x) * 5;
+            const rotate = Math.sin(t * 2 + c.x) * 0.3;
+            
+            ctx.save();
+            ctx.translate(s.sx, s.sy + bob);
+            ctx.rotate(rotate);
+            
+            // Shadow with blur
+            ctx.fillStyle = 'rgba(0,0,0,0.25)';
+            ctx.beginPath();
+            ctx.ellipse(0, 18, 12, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Coin glow
+            const glowGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 20);
+            glowGrad.addColorStop(0, 'rgba(255, 215, 0, 0.4)');
+            glowGrad.addColorStop(1, 'rgba(255, 215, 0, 0)');
+            ctx.fillStyle = glowGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, 20, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Coin body with realistic gradient
+            const coinGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 14);
+            coinGrad.addColorStop(0, '#fff9c4');
+            coinGrad.addColorStop(0.3, '#ffd700');
+            coinGrad.addColorStop(0.7, '#ffb700');
+            coinGrad.addColorStop(1, '#b8860b');
+            ctx.fillStyle = coinGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, 14, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Coin rim
+            ctx.strokeStyle = '#b8860b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            // Inner circle
+            ctx.strokeStyle = '#daa520';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(0, 0, 11, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // Coin symbol
+            ctx.fillStyle = '#b8860b';
+            ctx.font = 'bold 14px serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('$', 0, 0);
+            
+            // Highlight
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.beginPath();
+            ctx.ellipse(-4, -5, 4, 3, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.restore();
+        }
+
+        function drawFuelCan(f) {
+            if (f.collected) return;
+            const s = worldToScreen(f.x, f.y);
+            const t = Date.now() / 1000;
+            const bob = Math.sin(t * 2.5 + f.x) * 4;
+            
+            ctx.save();
+            ctx.translate(s.sx, s.sy + bob);
+            
+            // Shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.25)';
+            ctx.beginPath();
+            ctx.ellipse(0, 20, 16, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Glow
+            const glowGrad = ctx.createRadialGradient(0, -5, 0, 0, -5, 25);
+            glowGrad.addColorStop(0, 'rgba(239, 68, 68, 0.3)');
+            glowGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+            ctx.fillStyle = glowGrad;
+            ctx.beginPath();
+            ctx.arc(0, -5, 25, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Can body with gradient
+            const canGrad = ctx.createLinearGradient(-15, 0, 15, 0);
+            canGrad.addColorStop(0, '#c53030');
+            canGrad.addColorStop(0.5, '#e53e3e');
+            canGrad.addColorStop(1, '#c53030');
+            ctx.fillStyle = canGrad;
+            ctx.fillRect(-15, -20, 30, 32);
+            
+            // Can highlight
+            ctx.fillStyle = 'rgba(255,255,255,0.2)';
+            ctx.fillRect(-12, -20, 8, 32);
+            
+            // Can shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.2)';
+            ctx.fillRect(5, -20, 10, 32);
+            
+            // Nozzle
+            const nozzleGrad = ctx.createLinearGradient(-5, -28, 5, -22);
+            nozzleGrad.addColorStop(0, '#555');
+            nozzleGrad.addColorStop(0.5, '#777');
+            nozzleGrad.addColorStop(1, '#555');
+            ctx.fillStyle = nozzleGrad;
+            ctx.fillRect(-5, -28, 10, 10);
+            
+            // Nozzle cap
+            ctx.fillStyle = '#888';
+            ctx.fillRect(-3, -32, 6, 6);
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.fillRect(-3, -32, 3, 6);
+            
+            // Label
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            ctx.fillRect(-10, -10, 20, 14);
+            ctx.fillStyle = '#e53e3e';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('⛽', 0, -2);
+            
+            // Shine
+            ctx.fillStyle = 'rgba(255,255,255,0.4)';
+            ctx.fillRect(-13, -18, 3, 28);
+            
+            ctx.restore();
+        }
+
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.save();
+                const alpha = p.life / p.maxLife;
+                ctx.globalAlpha = alpha;
+                
+                const s = worldToScreen(p.x, p.y);
+                
+                if (p.type === 'exhaust') {
+                    // Exhaust smoke with gradient
+                    const smokeGrad = ctx.createRadialGradient(s.sx, s.sy, 0, s.sx, s.sy, p.r * 2);
+                    smokeGrad.addColorStop(0, `rgba(${220 + alpha * 35}, ${Math.floor(alpha * 140)}, 0, ${alpha * 0.8})`);
+                    smokeGrad.addColorStop(0.5, `rgba(${200 + alpha * 35}, ${Math.floor(alpha * 100)}, 0, ${alpha * 0.5})`);
+                    smokeGrad.addColorStop(1, `rgba(180, 80, 0, 0)`);
+                    ctx.fillStyle = smokeGrad;
+                    ctx.beginPath();
+                    ctx.arc(s.sx, s.sy, p.r * 2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.type === 'dust') {
+                    // Dust cloud
+                    const dustGrad = ctx.createRadialGradient(s.sx, s.sy, 0, s.sx, s.sy, p.r * 1.5);
+                    dustGrad.addColorStop(0, `rgba(196, 162, 101, ${alpha * 0.7})`);
+                    dustGrad.addColorStop(0.6, `rgba(180, 150, 90, ${alpha * 0.4})`);
+                    dustGrad.addColorStop(1, `rgba(160, 130, 70, 0)`);
+                    ctx.fillStyle = dustGrad;
+                    ctx.beginPath();
+                    ctx.arc(s.sx, s.sy, p.r * 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.type === 'sparkle') {
+                    // Sparkle with glow
+                    const sparkleGrad = ctx.createRadialGradient(s.sx, s.sy, 0, s.sx, s.sy, p.r * 2);
+                    sparkleGrad.addColorStop(0, `rgba(255, 255, 200, ${alpha})`);
+                    sparkleGrad.addColorStop(0.4, `rgba(255, 215, 0, ${alpha * 0.8})`);
+                    sparkleGrad.addColorStop(1, `rgba(255, 180, 0, 0)`);
+                    ctx.fillStyle = sparkleGrad;
+                    ctx.beginPath();
+                    ctx.arc(s.sx, s.sy, p.r * 2, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Sparkle core
+                    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(s.sx, s.sy, p.r * 0.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                ctx.restore();
+            });
+        }
+
+        function drawCar() {
+            const s = worldToScreen(car.x, car.y);
+            ctx.save();
+            ctx.translate(s.sx, s.sy);
+            ctx.rotate(car.angle);
+
+            // Realistic shadow with blur
+            ctx.save();
+            ctx.rotate(-car.angle);
+            ctx.fillStyle = 'rgba(0,0,0,0.25)';
+            ctx.beginPath();
+            ctx.ellipse(0, car.wheelR + 14, 55, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(0,0,0,0.15)';
+            ctx.beginPath();
+            ctx.ellipse(0, car.wheelR + 14, 70, 16, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Draw Wheels with HD graphics
+            WHEEL_OFFSETS.forEach(wo => {
+                ctx.save();
+                ctx.translate(wo.dx, wo.dy);
+                
+                // Wheel shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.beginPath();
+                ctx.arc(2, 2, car.wheelR, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Tyre outer
+                ctx.strokeStyle = '#1a1a1a';
+                ctx.lineWidth = 9;
+                ctx.beginPath();
+                ctx.arc(0, 0, car.wheelR, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                // Tyre with gradient
+                const tyreGrad = ctx.createRadialGradient(-3, -3, 0, 0, 0, car.wheelR);
+                tyreGrad.addColorStop(0, '#444');
+                tyreGrad.addColorStop(0.6, '#2a2a2a');
+                tyreGrad.addColorStop(1, '#1a1a1a');
+                ctx.fillStyle = tyreGrad;
+                ctx.beginPath();
+                ctx.arc(0, 0, car.wheelR, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Tyre tread pattern
+                ctx.save();
+                ctx.strokeStyle = '#0a0a0a';
+                ctx.lineWidth = 2;
+                for (let i = 0; i < 12; i++) {
+                    ctx.save();
+                    ctx.rotate((i / 12) * Math.PI * 2 + car.wheelAngle);
+                    ctx.beginPath();
+                    ctx.moveTo(0, car.wheelR - 8);
+                    ctx.lineTo(0, car.wheelR - 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                ctx.restore();
+                
+                // Rim with metallic effect
+                ctx.save();
+                ctx.rotate(car.wheelAngle);
+                
+                // Rim base
+                const rimGrad = ctx.createRadialGradient(-2, -2, 0, 0, 0, car.wheelR - 4);
+                rimGrad.addColorStop(0, '#e0e0e0');
+                rimGrad.addColorStop(0.5, '#b0b0b0');
+                rimGrad.addColorStop(1, '#808080');
+                ctx.fillStyle = rimGrad;
+                ctx.beginPath();
+                ctx.arc(0, 0, car.wheelR - 4, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Rim spokes
+                ctx.strokeStyle = '#d0d0d0';
+                ctx.lineWidth = 3;
+                for (let i = 0; i < 6; i++) {
+                    ctx.save();
+                    ctx.rotate((i / 6) * Math.PI * 2);
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(0, car.wheelR - 6);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                
+                // Rim center cap
+                const capGrad = ctx.createRadialGradient(-1, -1, 0, 0, 0, 6);
+                capGrad.addColorStop(0, '#f0f0f0');
+                capGrad.addColorStop(0.7, '#c0c0c0');
+                capGrad.addColorStop(1, '#a0a0a0');
+                ctx.fillStyle = capGrad;
+                ctx.beginPath();
+                ctx.arc(0, 0, 6, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Center highlight
+                ctx.fillStyle = 'rgba(255,255,255,0.6)';
+                ctx.beginPath();
+                ctx.arc(-1, -1, 3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.restore();
+                ctx.restore();
+            });
+
+            // Suspension with realistic springs
+            WHEEL_OFFSETS.forEach(wo => {
+                const suspGrad = ctx.createLinearGradient(wo.dx - 2, -6, wo.dx + 2, wo.dy);
+                suspGrad.addColorStop(0, '#666');
+                suspGrad.addColorStop(0.5, '#555');
+                suspGrad.addColorStop(1, '#444');
+                ctx.fillStyle = suspGrad;
+                ctx.fillRect(wo.dx - 2, -6, 4, wo.dy - 4);
+                
+                // Spring coil effect
+                ctx.strokeStyle = '#777';
+                ctx.lineWidth = 2;
+                for (let i = 0; i < 3; i++) {
+                    ctx.beginPath();
+                    ctx.arc(wo.dx, -2 + i * 4, 3, 0, Math.PI);
+                    ctx.stroke();
+                }
+            });
+
+            // Car body with realistic shading
+            ctx.save();
+            
+            // Body shadow/outline
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            ctx.beginPath();
+            ctx.moveTo(-50, 12);
+            ctx.lineTo(-52, -2);
+            ctx.lineTo(-28, -20);
+            ctx.lineTo(-15, -28);
+            ctx.lineTo(18, -28);
+            ctx.lineTo(42, -15);
+            ctx.lineTo(52, 12);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Main body with gradient
+            const bodyGrad = ctx.createLinearGradient(0, -28, 0, 12);
+            bodyGrad.addColorStop(0, '#ff5555');
+            bodyGrad.addColorStop(0.5, '#e53e3e');
+            bodyGrad.addColorStop(1, '#c53030');
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.moveTo(-50, 10);
+            ctx.lineTo(-52, -4);
+            ctx.lineTo(-28, -22);
+            ctx.lineTo(-15, -30);
+            ctx.lineTo(18, -30);
+            ctx.lineTo(42, -16);
+            ctx.lineTo(52, 10);
+            ctx.closePath();
+            ctx.fill();
+
+            // Body highlight
+            ctx.fillStyle = 'rgba(255,255,255,0.15)';
+            ctx.beginPath();
+            ctx.moveTo(-48, -2);
+            ctx.lineTo(-26, -20);
+            ctx.lineTo(16, -28);
+            ctx.lineTo(40, -14);
+            ctx.lineTo(40, -8);
+            ctx.lineTo(14, -24);
+            ctx.lineTo(-24, -18);
+            ctx.lineTo(-48, 2);
+            ctx.closePath();
+            ctx.fill();
+
+            // Side stripe/window area
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(-26, 4);
+            ctx.lineTo(-24, -18);
+            ctx.lineTo(28, -18);
+            ctx.lineTo(28, 4);
+            ctx.closePath();
+            ctx.fill();
+
+            // Windows with realistic glass effect
+            const winGrad = ctx.createLinearGradient(-20, -26, 26, -12);
+            winGrad.addColorStop(0, '#b8e6ff');
+            winGrad.addColorStop(0.3, '#87ceeb');
+            winGrad.addColorStop(0.7, '#5ba3dc');
+            winGrad.addColorStop(1, '#4a90c8');
+            ctx.fillStyle = winGrad;
+            
+            // Front window
+            ctx.beginPath();
+            ctx.moveTo(-22, 0);
+            ctx.lineTo(-20, -20);
+            ctx.lineTo(-4, -24);
+            ctx.lineTo(-4, 0);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Back window
+            ctx.beginPath();
+            ctx.moveTo(-2, 0);
+            ctx.lineTo(-2, -24);
+            ctx.lineTo(24, -20);
+            ctx.lineTo(24, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            // Window reflections
+            ctx.fillStyle = 'rgba(255,255,255,0.4)';
+            ctx.beginPath();
+            ctx.moveTo(-18, -18);
+            ctx.lineTo(-16, -20);
+            ctx.lineTo(-6, -22);
+            ctx.lineTo(-8, -20);
+            ctx.closePath();
+            ctx.fill();
+            
+            ctx.beginPath();
+            ctx.moveTo(0, -22);
+            ctx.lineTo(2, -24);
+            ctx.lineTo(20, -20);
+            ctx.lineTo(18, -18);
+            ctx.closePath();
+            ctx.fill();
+
+            // Window divider
+            ctx.strokeStyle = '#e53e3e';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-3, 0);
+            ctx.lineTo(-3, -24);
+            ctx.stroke();
+
+            // Headlight with glow
+            const headlightGlow = ctx.createRadialGradient(50, -6, 0, 50, -6, 20);
+            headlightGlow.addColorStop(0, 'rgba(255, 255, 230, 0.6)');
+            headlightGlow.addColorStop(0.5, 'rgba(255, 255, 200, 0.3)');
+            headlightGlow.addColorStop(1, 'rgba(255, 255, 150, 0)');
+            ctx.fillStyle = headlightGlow;
+            ctx.beginPath();
+            ctx.arc(50, -6, 20, 0, Math.PI * 2);
+            ctx.fill();
+            
+            const headlightGrad = ctx.createRadialGradient(48, -7, 0, 50, -5, 7);
+            headlightGrad.addColorStop(0, '#fffef5');
+            headlightGrad.addColorStop(0.7, '#ffe680');
+            headlightGrad.addColorStop(1, '#ffd740');
+            ctx.fillStyle = headlightGrad;
+            ctx.beginPath();
+            ctx.ellipse(50, -6, 7, 5, 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Headlight beam
+            ctx.fillStyle = 'rgba(255,255,220,0.15)';
+            ctx.beginPath();
+            ctx.moveTo(50, -6);
+            ctx.lineTo(90, 6);
+            ctx.lineTo(90, -16);
+            ctx.closePath();
+            ctx.fill();
+
+            // Taillight
+            const taillightGrad = ctx.createRadialGradient(-48, -2, 0, -50, -2, 4);
+            taillightGrad.addColorStop(0, '#ff6666');
+            taillightGrad.addColorStop(0.7, '#ff3333');
+            taillightGrad.addColorStop(1, '#cc0000');
+            ctx.fillStyle = taillightGrad;
+            ctx.beginPath();
+            ctx.ellipse(-50, -2, 4, 3, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Exhaust pipe
+            const exhaustGrad = ctx.createLinearGradient(-44, 6, -60, 12);
+            exhaustGrad.addColorStop(0, '#999');
+            exhaustGrad.addColorStop(0.5, '#777');
+            exhaustGrad.addColorStop(1, '#555');
+            ctx.strokeStyle = exhaustGrad;
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-44, 6);
+            ctx.lineTo(-60, 12);
+            ctx.stroke();
+            
+            // Exhaust tip
+            ctx.fillStyle = '#333';
+            ctx.beginPath();
+            ctx.arc(-60, 12, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Body outline for definition
+            ctx.strokeStyle = '#a02020';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(-50, 10);
+            ctx.lineTo(-52, -4);
+            ctx.lineTo(-28, -22);
+            ctx.lineTo(-15, -30);
+            ctx.lineTo(18, -30);
+            ctx.lineTo(42, -16);
+            ctx.lineTo(52, 10);
+            ctx.stroke();
+            
+            // Door line detail
+            ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(10, 10);
+            ctx.lineTo(10, -22);
+            ctx.stroke();
+
+            ctx.restore();
+            ctx.restore();
+        }
+
+        function drawTrees() {
+            for (let i = Math.floor(cameraX / 180); i < Math.ceil((cameraX + W) / 180); i++) {
+                const px = i * 180 + ((i * 37) % 100);
+                const py = getTerrainY(px);
+                const s = worldToScreen(px, py);
+                if (s.sx < -40 || s.sx > W + 40) continue;
+                
+                const treeHeight = 50 + (i % 20);
+                const sway = Math.sin(time * 1.5 + i) * 2;
+                
+                // Tree shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.15)';
+                ctx.beginPath();
+                ctx.ellipse(s.sx + 3, s.sy + 2, 25, 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Trunk with gradient
+                const trunkGrad = ctx.createLinearGradient(s.sx - 6, s.sy - treeHeight, s.sx + 6, s.sy);
+                trunkGrad.addColorStop(0, '#8b5a3c');
+                trunkGrad.addColorStop(0.5, '#6b4226');
+                trunkGrad.addColorStop(1, '#5a3520');
+                ctx.fillStyle = trunkGrad;
+                ctx.fillRect(s.sx - 6 + sway * 0.3, s.sy - treeHeight, 12, treeHeight - 5);
+                
+                // Trunk highlight
+                ctx.fillStyle = 'rgba(139, 90, 60, 0.4)';
+                ctx.fillRect(s.sx - 5 + sway * 0.3, s.sy - treeHeight, 4, treeHeight - 5);
+                
+                // Trunk texture
+                ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+                ctx.lineWidth = 1;
+                for (let j = 0; j < 3; j++) {
+                    ctx.beginPath();
+                    ctx.moveTo(s.sx - 6 + sway * 0.3, s.sy - treeHeight + j * 15);
+                    ctx.lineTo(s.sx + 6 + sway * 0.3, s.sy - treeHeight + j * 15 + 3);
+                    ctx.stroke();
+                }
+                
+                // Leaves - multiple layers for depth
+                const leafY = s.sy - treeHeight - 10;
+                
+                // Back leaves (darker)
+                const backLeafGrad = ctx.createRadialGradient(s.sx + sway, leafY, 0, s.sx + sway, leafY, 28);
+                backLeafGrad.addColorStop(0, '#2d6a1f');
+                backLeafGrad.addColorStop(0.7, '#245518');
+                backLeafGrad.addColorStop(1, '#1a4012');
+                ctx.fillStyle = backLeafGrad;
+                ctx.beginPath();
+                ctx.arc(s.sx + sway, leafY, 28, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Mid leaves
+                const midLeafGrad = ctx.createRadialGradient(s.sx - 10 + sway, leafY + 5, 0, s.sx - 10 + sway, leafY + 5, 22);
+                midLeafGrad.addColorStop(0, '#3a8a28');
+                midLeafGrad.addColorStop(0.7, '#2d6a1f');
+                midLeafGrad.addColorStop(1, '#245518');
+                ctx.fillStyle = midLeafGrad;
+                ctx.beginPath();
+                ctx.arc(s.sx - 10 + sway, leafY + 5, 22, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Front leaves (lighter)
+                const frontLeafGrad = ctx.createRadialGradient(s.sx + 8 + sway, leafY + 8, 0, s.sx + 8 + sway, leafY + 8, 20);
+                frontLeafGrad.addColorStop(0, '#5dba3f');
+                frontLeafGrad.addColorStop(0.6, '#4aaa35');
+                frontLeafGrad.addColorStop(1, '#3a8a28');
+                ctx.fillStyle = frontLeafGrad;
+                ctx.beginPath();
+                ctx.arc(s.sx + 8 + sway, leafY + 8, 20, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Leaf highlights
+                ctx.fillStyle = 'rgba(157, 220, 100, 0.4)';
+                ctx.beginPath();
+                ctx.arc(s.sx + 5 + sway, leafY + 3, 8, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // ── Main Loop ──────────────────────────────────────────────────────────
+        let lastTime = 0;
+        function loop(ts) {
+            const dt = ts - lastTime;
+            lastTime = ts;
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+            drawSky();
+            drawMountains();
+            drawClouds();
+            drawTrees();
+            drawTerrain();
+
+            // Collectibles
+            coinList.forEach(c => {
+                const sx = c.x - cameraX;
+                if (sx > -40 && sx < W + 40) drawCoin(c);
+            });
+            fuelCans.forEach(f => {
+                const sx = f.x - cameraX;
+                if (sx > -40 && sx < W + 40) drawFuelCan(f);
+            });
+
+            drawParticles();
+            if (gameRunning) drawCar();
+
+            // Speed lines when fast
+            if (car.vx > 7) {
+                ctx.strokeStyle = `rgba(255,255,255,${(car.vx - 7) / 4 * 0.3})`;
+                ctx.lineWidth = 2;
+                for (let i = 0; i < 12; i++) {
+                    const lx = Math.random() * W;
+                    const ly = Math.random() * H;
+                    const len = 40 + Math.random() * 30;
+                    ctx.beginPath();
+                    ctx.moveTo(lx, ly);
+                    ctx.lineTo(lx - len - Math.random() * 20, ly);
+                    ctx.stroke();
+                }
+            }
+            
+            // Vignette effect for cinematic look
+            const vignette = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.8);
+            vignette.addColorStop(0, 'rgba(0,0,0,0)');
+            vignette.addColorStop(1, 'rgba(0,0,0,0.3)');
+            ctx.fillStyle = vignette;
+            ctx.fillRect(0, 0, W, H);
+        }
+
+        // ── Game lifecycle ─────────────────────────────────────────────────────
+        function startGame() {
+            distance = 0; coins = 0; fuel = 100;
+            cameraX = 0; time = 0;
+            terrainSeed = Math.random() * 1000;
+            initTerrain();
+            resetCar();
+            spawnCollectibles();
+            initClouds();
+            particles = [];
+            gameRunning = true;
+            document.getElementById('overlayScreen').style.display = 'none';
+        }
+
+        function endGame() {
+            gameRunning = false;
+            document.getElementById('overlayScreen').style.display = 'flex';
+            document.getElementById('statsRow').style.display = 'flex';
+            document.getElementById('finalDist').textContent = distance + 'm';
+            document.getElementById('finalCoins').textContent = coins;
+            const h1 = document.querySelector('#overlayScreen h1');
+            h1.textContent = fuel <= 0 ? 'OUT OF FUEL!' : 'FLIPPED!';
+            h1.style.color = fuel <= 0 ? '#f97316' : '#ef4444';
+            document.getElementById('startBtn').textContent = 'PLAY AGAIN';
+        }
+
+        // ── Input ──────────────────────────────────────────────────────────────
+        document.addEventListener('keydown', e => { keys[e.code] = true; keys[e.key] = true; });
+        document.addEventListener('keyup', e => { keys[e.code] = false; keys[e.key] = false; });
+        document.getElementById('startBtn').addEventListener('click', startGame);
+
+        // Touch controls
+        let touchAccel = false, touchBrake = false;
+
+        function setupTouchControls() {
+            const hint = document.getElementById('controls-hint');
+            // Create touch buttons
+            const tc = document.createElement('div');
+            tc.style.cssText = `
+    position:absolute;bottom:18px;left:0;right:0;
+    display:flex;justify-content:space-between;
+    padding:0 20px;z-index:15;pointer-events:none;
+  `;
+            const makeBtn = (label, color, isAccel) => {
+                const b = document.createElement('div');
+                b.style.cssText = `
+      width:80px;height:60px;background:${color};
+      border-radius:14px;display:flex;align-items:center;
+      justify-content:center;font-size:22px;pointer-events:all;
+      opacity:0.7;user-select:none;border:2px solid rgba(255,255,255,0.3);
+    `;
+                b.textContent = label;
+                b.addEventListener('touchstart', e => { e.preventDefault(); if (isAccel) touchAccel = true; else touchBrake = true; keys[isAccel ? 'ArrowRight' : 'ArrowLeft'] = true; });
+                b.addEventListener('touchend', e => { e.preventDefault(); if (isAccel) touchAccel = false; else touchBrake = false; keys[isAccel ? 'ArrowRight' : 'ArrowLeft'] = false; });
+                return b;
+            };
+            tc.appendChild(makeBtn('◀ BRAKE', 'rgba(239,68,68,0.8)', false));
+            tc.appendChild(makeBtn('ACCEL ▶', 'rgba(34,197,94,0.8)', true));
+            document.getElementById('gameWrapper').appendChild(tc);
+        }
+
+        setupTouchControls();
+
+        // ── Start rendering ────────────────────────────────────────────────────
+        initTerrain();
+        initClouds();
+        spawnCollectibles();
+        requestAnimationFrame(loop);
+    </script>
+</body>
+
+</html>

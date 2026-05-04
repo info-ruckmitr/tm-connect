@@ -1,0 +1,1350 @@
+# TruckMitr Video Calling — Complete Implementation Guide
+
+> This document covers the **entire video calling system** used in the TruckMitr React Native app, including all files, architecture, flow diagrams, and complete source code. Use this to replicate the feature in another project.
+
+---
+
+## Table of Contents
+
+1. [Architecture Overview](#architecture-overview)
+2. [Technology Stack](#technology-stack)
+3. [File Inventory](#file-inventory)
+4. [Flow Diagrams](#flow-diagrams)
+5. [Complete Code — React Native Layer](#react-native-layer)
+6. [Complete Code — Native Android Layer](#native-android-layer)
+7. [Android Manifest Configuration](#android-manifest-configuration)
+8. [Android Layout XML](#android-layout-xml)
+9. [Call Initiation (Transporter Side)](#call-initiation-transporter-side)
+10. [NPM Dependencies](#npm-dependencies)
+11. [API Endpoints](#api-endpoints)
+
+---
+
+## Architecture Overview
+
+The video calling feature uses a **hybrid native + React Native approach**:
+
+- **Video Engine**: [Agora RTC SDK](https://www.agora.io/) (`react-native-agora`) for real-time video/audio
+- **Push Notifications**: Firebase Cloud Messaging (FCM) delivers `VIDEO_CALL` type push notifications
+- **Native Incoming Call UI**: A native Android Activity ([IncomingCallActivity](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallActivity.kt#25-214)) shows the incoming call screen with Accept/Decline — works even when the app is killed or phone is locked
+- **Foreground Service**: [IncomingCallService](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallService.kt#23-158) makes the notification non-dismissable
+- **React Native Call Screen**: [IncomingCallScreen.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/app/layouts/main/IncomingCallScreen.tsx) renders the actual Agora video call UI after the user accepts
+
+### How It Works (End-to-End)
+
+```mermaid
+sequenceDiagram
+    participant Backend
+    participant FCM
+    participant NativeAndroid as Native Android
+    participant ReactNative as React Native
+
+    Backend->>FCM: Send data-only push (type: VIDEO_CALL)
+    FCM->>NativeAndroid: MyFirebaseMessagingService.onMessageReceived()
+    NativeAndroid->>NativeAndroid: IncomingCallModule.showIncomingCallNotification()
+    NativeAndroid->>NativeAndroid: Start IncomingCallService (foreground)
+    NativeAndroid->>NativeAndroid: Show full-screen notification → IncomingCallActivity
+
+    alt User Accepts
+        NativeAndroid->>NativeAndroid: IncomingCallActivity.handleAccept()
+        NativeAndroid->>Backend: ApiUtils.acceptCall(callId)
+        NativeAndroid->>NativeAndroid: Store call data in IncomingCallModule.activeCallData
+        NativeAndroid->>NativeAndroid: Launch MainActivity (ACTION_ACCEPT_CALL)
+        NativeAndroid->>ReactNative: MainActivity emits "onCallAccepted" event
+        ReactNative->>ReactNative: Routes/index.tsx checks getCallData()
+        ReactNative->>ReactNative: Navigate to IncomingCallScreen
+        ReactNative->>ReactNative: AgoraService.joinVideoCall(channel, token, uid)
+        ReactNative->>ReactNative: Render video streams via RtcSurfaceView
+    end
+
+    alt User Declines
+        NativeAndroid->>NativeAndroid: IncomingCallActivity.handleDecline()
+        NativeAndroid->>Backend: ApiUtils.rejectCall(callId)
+        NativeAndroid->>NativeAndroid: Finish activity
+    end
+
+    alt Call Timeout (30s)
+        NativeAndroid->>NativeAndroid: IncomingCallService timeout
+        NativeAndroid->>Backend: ApiUtils.rejectCall(callId)
+        NativeAndroid->>NativeAndroid: Stop service
+    end
+```
+
+---
+
+## Technology Stack
+
+| Component | Technology |
+|---|---|
+| Video/Audio Engine | Agora RTC SDK (`react-native-agora`) |
+| Push Notifications | Firebase Cloud Messaging |
+| Native Call UI | Android Activity (Kotlin) |
+| Foreground Service | Android Service (Kotlin) |
+| Native ↔ RN Bridge | React Native Native Modules (Kotlin) |
+| Native HTTP Calls | OkHttp (for accept/reject/end APIs from native side) |
+| Token Storage | SQLite (reads RN AsyncStorage `@user_token` from native) |
+
+---
+
+## File Inventory
+
+### React Native (TypeScript/TSX)
+
+| File | Purpose |
+|---|---|
+| [src/services/agora/index.ts](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/services/agora/index.ts) | Agora RTC engine wrapper (singleton service) |
+| [src/app/layouts/main/IncomingCallScreen.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/app/layouts/main/IncomingCallScreen.tsx) | Video call UI screen with Agora video rendering |
+| [src/routes/index.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/routes/index.tsx) | Navigation bridge — listens for call events and navigates |
+| [src/utils/config/index.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/utils/config/index.tsx) | Contains `AGORA_APP_ID`, `AGORA_TEST_CHANNEL`, `AGORA_TEMP_TOKEN` |
+| [src/utils/notification/index.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/utils/notification/index.tsx) | FCM setup — skips VIDEO_CALL type in foreground handler |
+| [src/stacks/stacks.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/stacks/stacks.tsx) | Defines `INCOMING_CALL` route and params |
+| [src/stacks/main.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/stacks/main.tsx) | Registers [IncomingCallScreen](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/app/layouts/main/IncomingCallScreen.tsx#39-333) in the navigation stack |
+
+### Native Android (Kotlin)
+
+| File | Purpose |
+|---|---|
+| [MyFirebaseMessagingService.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/MyFirebaseMessagingService.kt) | Intercepts FCM push; routes VIDEO_CALL to native handler |
+| [IncomingCallModule.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallModule.kt) | RN Native Module — bridge between native & JS |
+| [IncomingCallActivity.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallActivity.kt) | Full-screen incoming call UI (works on lock screen) |
+| [IncomingCallService.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallService.kt) | Foreground service for non-dismissable notification |
+| [IncomingCallPackage.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallPackage.kt) | Registers IncomingCallModule as RN package |
+| [utils/ApiUtils.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/utils/ApiUtils.kt) | Native HTTP client for accept/reject/end call APIs |
+| [utils/StorageUtils.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/utils/StorageUtils.kt) | Reads auth token from RN AsyncStorage SQLite DB |
+| [MainActivity.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/MainActivity.kt) | Handles ACTION_ACCEPT_CALL intent, emits event to RN |
+
+### Android Resources
+
+| File | Purpose |
+|---|---|
+| [res/layout/activity_incoming_call.xml](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/res/layout/activity_incoming_call.xml) | Layout for native incoming call screen |
+| [AndroidManifest.xml](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/AndroidManifest.xml) | Activity, service, and permission declarations |
+
+---
+
+## Complete Code — React Native Layer
+
+### 1. [src/services/agora/index.ts](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/services/agora/index.ts) — Agora Service (Singleton)
+
+```typescript
+import {
+  ChannelMediaOptions,
+  ChannelProfileType,
+  ClientRoleType,
+  createAgoraRtcEngine,
+  IRtcEngineEventHandler,
+  IRtcEngine,
+  VideoSourceType,
+} from 'react-native-agora';
+
+type InitializeAgoraParams = {
+  appId: string;
+  userId?: string;
+  userName?: string;
+};
+
+class AgoraService {
+  private engine: IRtcEngine | null = null;
+  private initialized = false;
+  private initializedForUserId: string | null = null;
+
+  initialize(params: InitializeAgoraParams): boolean {
+    const appId = params.appId?.trim();
+    if (!appId) return false;
+    if (this.initialized) return true;
+
+    try {
+      const rtcEngine = createAgoraRtcEngine();
+      const initializeCode = rtcEngine.initialize({ appId });
+      if (initializeCode !== 0) {
+        rtcEngine.release();
+        return false;
+      }
+
+      rtcEngine.enableVideo();
+      rtcEngine.setChannelProfile(ChannelProfileType.ChannelProfileCommunication);
+      rtcEngine.setClientRole(ClientRoleType.ClientRoleBroadcaster);
+
+      this.engine = rtcEngine;
+      this.initialized = true;
+      this.initializedForUserId = params.userId ?? null;
+      return true;
+    } catch (error) {
+      this.engine = null;
+      this.initialized = false;
+      this.initializedForUserId = null;
+      return false;
+    }
+  }
+
+  getEngine(): IRtcEngine | null { return this.engine; }
+  isInitialized(): boolean { return this.initialized; }
+
+  registerEventHandler(handler: IRtcEngineEventHandler): boolean {
+    if (!this.engine) return false;
+    return this.engine.registerEventHandler(handler);
+  }
+
+  unregisterEventHandler(handler: IRtcEngineEventHandler): boolean {
+    if (!this.engine) return false;
+    return this.engine.unregisterEventHandler(handler);
+  }
+
+  // Converts string user IDs to numeric UIDs for Agora
+  getNumericUidFromString(rawUid?: string): number {
+    const clean = String(rawUid ?? '').trim();
+    if (!clean) return 0;
+    const directNum = Number(clean);
+    if (Number.isInteger(directNum) && directNum > 0 && directNum <= 2147483647) return directNum;
+    // Deterministic hash for alphanumeric IDs
+    let hash = 0;
+    for (let i = 0; i < clean.length; i += 1) {
+      hash = ((hash << 5) - hash + clean.charCodeAt(i)) | 0;
+    }
+    return Math.abs(hash) || 1;
+  }
+
+  startPreview(sourceType = VideoSourceType.VideoSourceCameraPrimary): number {
+    if (!this.engine) return -7;
+    return this.engine.startPreview(sourceType);
+  }
+
+  stopPreview(sourceType = VideoSourceType.VideoSourceCameraPrimary): number {
+    if (!this.engine) return -7;
+    return this.engine.stopPreview(sourceType);
+  }
+
+  joinVideoCall(params: { channelName: string; token?: string; uid?: number }): number {
+    if (!this.engine) return -7;
+    const channelName = params.channelName?.trim();
+    if (!channelName) return -2;
+
+    const options: ChannelMediaOptions = {
+      clientRoleType: ClientRoleType.ClientRoleBroadcaster,
+      channelProfile: ChannelProfileType.ChannelProfileCommunication,
+      publishCameraTrack: true,
+      publishMicrophoneTrack: true,
+      autoSubscribeAudio: true,
+      autoSubscribeVideo: true,
+    };
+
+    return this.engine.joinChannel(params.token?.trim() || '', channelName, params.uid ?? 0, options);
+  }
+
+  leaveVideoCall(): number {
+    if (!this.engine) return -7;
+    return this.engine.leaveChannel();
+  }
+
+  muteLocalAudio(muted: boolean): number {
+    if (!this.engine) return -7;
+    return this.engine.muteLocalAudioStream(muted);
+  }
+
+  muteLocalVideo(muted: boolean): number {
+    if (!this.engine) return -7;
+    return this.engine.muteLocalVideoStream(muted);
+  }
+
+  switchCamera(): number {
+    if (!this.engine) return -7;
+    return this.engine.switchCamera();
+  }
+
+  destroy(): void {
+    if (!this.engine) {
+      this.initialized = false;
+      this.initializedForUserId = null;
+      return;
+    }
+    try { this.engine.release(); } catch (error) {}
+    this.engine = null;
+    this.initialized = false;
+    this.initializedForUserId = null;
+  }
+}
+
+export const agoraService = new AgoraService();
+```
+
+### 2. [src/app/layouts/main/IncomingCallScreen.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/app/layouts/main/IncomingCallScreen.tsx) — Video Call UI
+
+```tsx
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    NativeModules, PermissionsAndroid, Platform, StatusBar,
+    StyleSheet, Text, TouchableOpacity, View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { IRtcEngineEventHandler, RenderModeType, RtcSurfaceView, VideoSourceType } from 'react-native-agora';
+import { useSelector } from 'react-redux';
+import { STATICS } from '../../../utils/config';
+import { agoraService } from '../../../services/agora';
+
+const requestCallPermissions = async (): Promise<boolean> => {
+    if (Platform.OS !== 'android') return true;
+    try {
+        const result = await PermissionsAndroid.requestMultiple([
+            PermissionsAndroid.PERMISSIONS.CAMERA,
+            PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+        ]);
+        return (
+            result[PermissionsAndroid.PERMISSIONS.CAMERA] === PermissionsAndroid.RESULTS.GRANTED &&
+            result[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] === PermissionsAndroid.RESULTS.GRANTED
+        );
+    } catch (error) { return false; }
+};
+
+const IncomingCallScreen = () => {
+    const navigation = useNavigation();
+    const route = useRoute();
+    const insets = useSafeAreaInsets();
+    const { IncomingCallModule } = NativeModules;
+    const { user } = useSelector((state: any) => state?.user);
+
+    const { callerName, callId, channelName, agoraToken } = (route.params as any) || {};
+    const resolvedChannelName = String(channelName || STATICS.AGORA_TEST_CHANNEL || '').trim();
+    const resolvedToken = String(agoraToken || STATICS.AGORA_TEMP_TOKEN || '').trim();
+
+    const localUid = useMemo(() => {
+        const rawId = String(user?.unique_id || user?.id || user?.data?.id || '');
+        return agoraService.getNumericUidFromString(rawId);
+    }, [user?.unique_id, user?.id, user?.data?.id]);
+
+    const [isMuted, setIsMuted] = useState(false);
+    const [isVideoMuted, setIsVideoMuted] = useState(false);
+    const [seconds, setSeconds] = useState(0);
+    const [remoteUids, setRemoteUids] = useState<number[]>([]);
+    const [joined, setJoined] = useState(false);
+    const [statusText, setStatusText] = useState('Connecting...');
+    const [mutedVideoUids, setMutedVideoUids] = useState<number[]>([]);
+    const [mutedAudioUids, setMutedAudioUids] = useState<number[]>([]);
+    const eventHandlerRef = useRef<IRtcEngineEventHandler | null>(null);
+
+    // Timer
+    useEffect(() => {
+        if (!joined) return;
+        const interval = setInterval(() => setSeconds(prev => prev + 1), 1000);
+        return () => clearInterval(interval);
+    }, [joined]);
+
+    // Setup call
+    useEffect(() => {
+        let active = true;
+
+        const setupCall = async () => {
+            const hasPermissions = await requestCallPermissions();
+            if (!active || !hasPermissions) {
+                setStatusText('Camera/Microphone permission denied');
+                return;
+            }
+
+            if (!agoraService.isInitialized()) {
+                const initOk = agoraService.initialize({
+                    appId: STATICS.AGORA_APP_ID,
+                    userId: String(user?.unique_id || user?.id || ''),
+                    userName: String(user?.name || 'Driver'),
+                });
+                if (!initOk) { setStatusText('Agora initialization failed'); return; }
+            }
+
+            const handler: IRtcEngineEventHandler = {
+                onJoinChannelSuccess: () => { setJoined(true); setStatusText('Connected'); },
+                onUserJoined: (_conn, uid) => {
+                    setRemoteUids(prev => prev.includes(uid) ? prev : [...prev, uid]);
+                    setStatusText('Connected');
+                },
+                onUserOffline: (_conn, uid) => {
+                    setRemoteUids(prev => prev.filter(i => i !== uid));
+                    setStatusText('Participant left');
+                },
+                onUserMuteVideo: (_conn, uid, muted) => {
+                    setMutedVideoUids(prev => muted
+                        ? (prev.includes(uid) ? prev : [...prev, uid])
+                        : prev.filter(id => id !== uid));
+                },
+                onUserMuteAudio: (_conn, uid, muted) => {
+                    setMutedAudioUids(prev => muted
+                        ? (prev.includes(uid) ? prev : [...prev, uid])
+                        : prev.filter(id => id !== uid));
+                },
+                onError: (err) => setStatusText(`Agora error: ${err}`),
+            };
+
+            eventHandlerRef.current = handler;
+            agoraService.registerEventHandler(handler);
+            agoraService.startPreview(VideoSourceType.VideoSourceCameraPrimary);
+            const joinCode = agoraService.joinVideoCall({
+                channelName: resolvedChannelName,
+                token: resolvedToken,
+                uid: localUid,
+            });
+            setStatusText(joinCode === 0 ? 'Joining...' : `Join failed: ${joinCode}`);
+        };
+
+        setupCall();
+
+        return () => {
+            active = false;
+            if (eventHandlerRef.current) agoraService.unregisterEventHandler(eventHandlerRef.current);
+            agoraService.stopPreview(VideoSourceType.VideoSourceCameraPrimary);
+            agoraService.leaveVideoCall();
+        };
+    }, [resolvedChannelName, resolvedToken, localUid]);
+
+    const handleEndCall = () => {
+        if (eventHandlerRef.current) agoraService.unregisterEventHandler(eventHandlerRef.current);
+        agoraService.stopPreview(VideoSourceType.VideoSourceCameraPrimary);
+        agoraService.leaveVideoCall();
+        if (callId) IncomingCallModule.endCall(String(callId));
+        IncomingCallModule.dismissIncomingCallActivity();
+        IncomingCallModule.clearCallData();
+        navigation.goBack();
+    };
+
+    const formatTime = (s: number) => {
+        const m = Math.floor(s / 60);
+        return `${m.toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
+    };
+
+    // UI renders remote video tiles, local video preview, and controls
+    // (mute audio, mute video, switch camera, end call)
+    return (
+        <View style={{ flex: 1, backgroundColor: '#000' }}>
+            <StatusBar barStyle="light-content" backgroundColor="#000" />
+
+            {/* Remote videos */}
+            {remoteUids.length > 0 ? (
+                <View style={StyleSheet.absoluteFillObject}>
+                    {remoteUids.map(uid => (
+                        <View key={uid} style={{ flex: 1 }}>
+                            {mutedVideoUids.includes(uid) ? (
+                                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#111' }}>
+                                    <Ionicons name="videocam-off" size={40} color="#666" />
+                                </View>
+                            ) : (
+                                <RtcSurfaceView
+                                    style={{ width: '100%', height: '100%' }}
+                                    canvas={{ uid, renderMode: RenderModeType.RenderModeHidden }}
+                                />
+                            )}
+                        </View>
+                    ))}
+                </View>
+            ) : (
+                <View style={{ ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="person" size={80} color="#fff" />
+                    <Text style={{ color: '#fff', fontSize: 22, fontWeight: '700', marginTop: 12 }}>
+                        {callerName || 'Unknown Caller'}
+                    </Text>
+                    <Text style={{ color: '#9ca3af', marginTop: 6 }}>Waiting for remote user...</Text>
+                </View>
+            )}
+
+            {/* Local video preview (PIP) */}
+            {isVideoMuted ? null : (
+                <RtcSurfaceView
+                    style={{ position: 'absolute', right: 16, top: insets.top + 16, width: 120, height: 180, borderRadius: 12, overflow: 'hidden' }}
+                    zOrderMediaOverlay
+                    canvas={{ uid: 0, sourceType: VideoSourceType.VideoSourceCameraPrimary, renderMode: RenderModeType.RenderModeHidden }}
+                />
+            )}
+
+            {/* Controls */}
+            <View style={{ ...StyleSheet.absoluteFillObject, justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }}>
+                <View style={{ alignItems: 'center' }}>
+                    <Text style={{ color: '#fff', fontSize: 22, fontWeight: '700' }}>{callerName || 'Video Call'}</Text>
+                    <Text style={{ color: '#d1d5db', marginTop: 6 }}>
+                        {statusText} {joined ? `• ${formatTime(seconds)}` : ''}
+                    </Text>
+                </View>
+
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+                    <TouchableOpacity onPress={() => { const next = !isMuted; if (agoraService.muteLocalAudio(next) === 0) setIsMuted(next); }}
+                        style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: isMuted ? 'rgba(75,85,99,0.9)' : 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+                        <Ionicons name={isMuted ? 'mic-off' : 'mic'} size={24} color="#fff" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity onPress={handleEndCall}
+                        style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: '#ef4444', alignItems: 'center', justifyContent: 'center' }}>
+                        <MaterialIcons name="call-end" size={28} color="#fff" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity onPress={() => { const next = !isVideoMuted; if (agoraService.muteLocalVideo(next) === 0) setIsVideoMuted(next); }}
+                        style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: isVideoMuted ? 'rgba(75,85,99,0.9)' : 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+                        <Ionicons name={isVideoMuted ? 'videocam-off' : 'videocam'} size={24} color="#fff" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity onPress={() => agoraService.switchCamera()}
+                        style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+                        <Ionicons name="camera-reverse" size={24} color="#fff" />
+                    </TouchableOpacity>
+                </View>
+            </View>
+        </View>
+    );
+};
+
+export default IncomingCallScreen;
+```
+
+### 3. Navigation Registration — [src/stacks/stacks.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/stacks/stacks.tsx) (relevant parts)
+
+```typescript
+// Route params type
+incomingCall: {
+    callerName?: string;
+    callId?: string;
+    channelName?: string;
+    agoraToken?: string;
+} | undefined;
+
+// Stack name constant
+INCOMING_CALL: 'incomingCall',
+```
+
+### 4. Stack Screen — [src/stacks/main.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/stacks/main.tsx) (relevant line)
+
+```tsx
+<Stack.Screen
+  name={STACKS.INCOMING_CALL}
+  component={IncomingCallScreen}
+  options={{ animation: 'fade', gestureEnabled: false }}
+/>
+```
+
+### 5. Routes Bridge — [src/routes/index.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/routes/index.tsx) (relevant section)
+
+```typescript
+// Agora initialization for drivers on login
+useEffect(() => {
+    const currentRole = String(user?.role || user?.data?.role || '').toLowerCase();
+    const isDriver = currentRole === 'driver';
+
+    if (isAuthenticated && isDriver) {
+        if (hasInitializedAgora.current && agoraService.isInitialized()) return;
+        const initialized = agoraService.initialize({
+            appId: STATICS.AGORA_APP_ID,
+            userId: String(user?.unique_id || user?.id || ''),
+            userName: String(user?.name || 'Driver'),
+        });
+        hasInitializedAgora.current = initialized;
+        return;
+    }
+
+    // Destroy if conditions not met
+    if (hasInitializedAgora.current || agoraService.isInitialized()) {
+        agoraService.destroy();
+        hasInitializedAgora.current = false;
+    }
+}, [isAuthenticated, user?.role, user?.data?.role, ...]);
+
+// Handle Incoming Call Navigation (from native bridge)
+useEffect(() => {
+    if (!isAuthenticated || !navReady) return;
+
+    const checkCallData = async () => {
+        const { IncomingCallModule } = NativeModules;
+        if (!IncomingCallModule) return;
+        const callData = await IncomingCallModule.getCallData();
+        if (callData) {
+            navigationRef.current?.navigate(STACKS.INCOMING_CALL, callData);
+        }
+    };
+
+    const timer = setTimeout(checkCallData, 500);
+
+    // Also when app comes to foreground
+    const appStateSub = AppState.addEventListener('change', (nextAppState) => {
+        if (nextAppState === 'active') setTimeout(checkCallData, 300);
+    });
+
+    // Listen for native accept event
+    const callAcceptedSub = DeviceEventEmitter.addListener('onCallAccepted', () => {
+        setTimeout(checkCallData, 300);
+    });
+
+    return () => { clearTimeout(timer); appStateSub.remove(); callAcceptedSub.remove(); };
+}, [isAuthenticated, navReady]);
+```
+
+### 6. FCM Handler Skip — [src/utils/notification/index.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/utils/notification/index.tsx) (relevant part)
+
+```typescript
+messaging().onMessage(async (msg) => {
+    // If it's a video call, let the native side handle it exclusively
+    if (msg.data?.type === 'VIDEO_CALL') {
+        console.log('Video call detected in foreground, letting native handle it...');
+        return; // DO NOT show JS notification
+    }
+    // ... handle normal notifications ...
+});
+```
+
+### 7. Config — [src/utils/config/index.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/utils/config/index.tsx) (relevant part)
+
+```typescript
+export const STATICS = {
+    AGORA_APP_ID: '26042c5d461040d49808fb50908fad7e',
+    AGORA_TEST_CHANNEL: 'testing',
+    AGORA_TEMP_TOKEN: '007eJxTYHBcfDTi...',  // temp token for dev
+};
+
+export const END_POINTS = {
+    VIDEO_CALL_TRANSPORTER: 'api/call-logs/video-interview',
+    // ... other endpoints
+};
+```
+
+---
+
+## Complete Code — Native Android Layer
+
+### 1. [MyFirebaseMessagingService.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/MyFirebaseMessagingService.kt) — FCM Entry Point
+
+```kotlin
+package com.truckmitr
+
+import android.util.Log
+import com.google.firebase.messaging.RemoteMessage
+import io.invertase.firebase.messaging.ReactNativeFirebaseMessagingService
+
+class MyFirebaseMessagingService : ReactNativeFirebaseMessagingService() {
+
+    override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        val data = remoteMessage.data
+
+        if (data.containsKey("type") && data["type"] == "VIDEO_CALL") {
+            // Handle natively — DO NOT call super (prevents RN headless JS)
+            val callerName = data["callerName"] ?: "Unknown"
+            val callId = data["call_id"] ?: data["callId"] ?: ""
+            val channelName = data["channelName"] ?: ""
+            val agoraToken = data["agoraToken"] ?: ""
+
+            IncomingCallModule.showIncomingCallNotification(
+                this.applicationContext, callerName, callId, channelName, agoraToken
+            )
+        } else if (data.containsKey("type") && data["type"] == "CALL_ENDED") {
+            IncomingCallModule.stopCallService(this.applicationContext)
+            IncomingCallModule.dismissIncomingCallActivity(this.applicationContext)
+        } else {
+            // Forward non-call messages to standard RN handler
+            super.onMessageReceived(remoteMessage)
+        }
+    }
+}
+```
+
+### 2. [IncomingCallModule.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallModule.kt) — Native Module (RN Bridge)
+
+```kotlin
+package com.truckmitr
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.Bundle
+import androidx.core.app.NotificationCompat
+import com.facebook.react.bridge.*
+import com.truckmitr.utils.ApiUtils
+
+class IncomingCallModule(private val reactContext: ReactApplicationContext) :
+    ReactContextBaseJavaModule(reactContext) {
+
+    companion object {
+        const val TAG = "IncomingCallModule"
+        const val CHANNEL_ID = "incoming_calls"
+        const val NOTIFICATION_ID = 9999
+        var activeCallData: Bundle? = null
+
+        fun showIncomingCallNotification(
+            context: Context, callerName: String, callId: String,
+            channelName: String, agoraToken: String
+        ) {
+            // Store call data for RN to retrieve via getCallData()
+            activeCallData = Bundle().apply {
+                putString("caller_name", callerName)
+                putString("call_id", callId)
+                putString("channel_name", channelName)
+                putString("agora_token", agoraToken)
+            }
+
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as NotificationManager
+            createNotificationChannel(notificationManager)
+
+            // Start foreground service with full-screen intent
+            val serviceIntent = Intent(context, IncomingCallService::class.java).apply {
+                action = "START"
+                putExtra("callerName", callerName)
+                putExtra("callId", callId)
+                putExtra("channelName", channelName)
+                putExtra("agoraToken", agoraToken)
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
+        }
+
+        fun stopCallService(context: Context) {
+            val serviceIntent = Intent(context, IncomingCallService::class.java).apply {
+                action = "STOP"
+            }
+            context.startService(serviceIntent)
+        }
+
+        private fun createNotificationChannel(notificationManager: NotificationManager) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val existingChannel = notificationManager.getNotificationChannel(CHANNEL_ID)
+                if (existingChannel != null) return
+
+                val channel = NotificationChannel(
+                    CHANNEL_ID, "Incoming Calls", NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Notifications for incoming video calls"
+                    setSound(
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 1000, 500, 1000, 500, 1000)
+                    lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                    setBypassDnd(true)
+                }
+                notificationManager.createNotificationChannel(channel)
+            }
+        }
+
+        fun dismissIncomingCallActivity(context: Context) {
+            context.sendBroadcast(Intent("com.truckmitr.DISMISS_CALL_ACTIVITY"))
+        }
+    }
+
+    override fun getName(): String = "IncomingCallModule"
+
+    @ReactMethod fun getCallData(promise: Promise) {
+        val data = activeCallData
+        if (data != null) {
+            val map = Arguments.createMap()
+            map.putString("callerName", data.getString("caller_name"))
+            map.putString("callId", data.getString("call_id"))
+            map.putString("channelName", data.getString("channel_name"))
+            map.putString("agoraToken", data.getString("agora_token"))
+            promise.resolve(map)
+        } else { promise.resolve(null) }
+    }
+
+    @ReactMethod fun clearCallData() { activeCallData = null }
+
+    @ReactMethod fun dismissIncomingCallActivity() {
+        reactContext.sendBroadcast(Intent("com.truckmitr.DISMISS_CALL_ACTIVITY"))
+    }
+
+    @ReactMethod fun endCall(callId: String) {
+        ApiUtils.endCall(reactContext, callId)
+    }
+
+    @ReactMethod fun showIncomingCall(callerName: String, callId: String, channelName: String, agoraToken: String) {
+        showIncomingCallNotification(reactContext.applicationContext, callerName, callId, channelName, agoraToken)
+    }
+
+    @ReactMethod fun cancelCallNotification() {
+        val nm = reactContext.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE)
+            as NotificationManager
+        nm.cancel(NOTIFICATION_ID)
+        stopCallService(reactContext.applicationContext)
+    }
+}
+```
+
+### 3. [IncomingCallActivity.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallActivity.kt) — Full-Screen Call UI (Lock Screen)
+
+```kotlin
+package com.truckmitr
+
+import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
+import android.app.Activity
+import android.widget.TextView
+import android.widget.LinearLayout
+import androidx.appcompat.widget.AppCompatButton
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.BroadcastReceiver
+import android.os.Build
+import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.os.Vibrator
+import android.os.VibrationEffect
+import java.util.*
+import com.truckmitr.utils.ApiUtils
+
+class IncomingCallActivity : Activity() {
+
+    private var timer: Timer? = null
+    private var secondsElapsed = 0
+    private var ringtone: Ringtone? = null
+    private var vibrator: Vibrator? = null
+
+    private val dismissReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == "com.truckmitr.DISMISS_CALL_ACTIVITY") handleDecline()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Show over lock screen
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+            )
+        }
+
+        setContentView(R.layout.activity_incoming_call)
+
+        // Register dismiss broadcast receiver
+        val filter = IntentFilter("com.truckmitr.DISMISS_CALL_ACTIVITY")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(dismissReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(dismissReceiver, filter)
+        }
+
+        startRingtone()
+
+        val callerName = intent.getStringExtra("caller_name") ?: "Unknown"
+        findViewById<TextView>(R.id.tvCallerName).text = callerName
+        findViewById<TextView>(R.id.tvCallerInitial).text =
+            if (callerName.isNotEmpty()) callerName.first().uppercase() else "?"
+
+        // Cancel notification and stop foreground service
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .cancel(IncomingCallModule.NOTIFICATION_ID)
+        IncomingCallModule.stopCallService(this)
+
+        val layoutIncoming = findViewById<LinearLayout>(R.id.layoutIncoming)
+        val layoutActive = findViewById<LinearLayout>(R.id.layoutActive)
+
+        findViewById<AppCompatButton>(R.id.btnAccept).setOnClickListener { handleAccept() }
+        findViewById<AppCompatButton>(R.id.btnDecline).setOnClickListener { handleDecline() }
+        findViewById<AppCompatButton>(R.id.btnEndCall).setOnClickListener { handleDecline() }
+
+        when (intent.action) {
+            "ACTION_ACCEPT_CALL" -> handleAccept()
+            "ACTION_DECLINE_CALL" -> handleDecline()
+            "ACTION_FULL_SCREEN_CALL" -> {
+                layoutIncoming.visibility = View.VISIBLE
+                layoutActive.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun startRingtone() {
+        try {
+            ringtone = RingtoneManager.getRingtone(applicationContext,
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+            ringtone?.play()
+            vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 1000, 500, 1000), 0))
+            }
+        } catch (e: Exception) {}
+    }
+
+    private fun stopRingtone() {
+        try { ringtone?.stop(); vibrator?.cancel() } catch (e: Exception) {}
+    }
+
+    private fun handleAccept() {
+        stopRingtone()
+        val callerName = intent.getStringExtra("caller_name") ?: "Unknown"
+        val callId = intent.getStringExtra("call_id") ?: ""
+        val channelName = intent.getStringExtra("channel_name") ?: ""
+        val agoraToken = intent.getStringExtra("agora_token") ?: ""
+
+        // Notify server
+        if (callId.isNotEmpty()) ApiUtils.acceptCall(this, callId)
+
+        // Switch to Active UI
+        findViewById<LinearLayout>(R.id.layoutIncoming).visibility = View.GONE
+        findViewById<LinearLayout>(R.id.layoutActive).visibility = View.VISIBLE
+        findViewById<TextView>(R.id.tvCallStatus).text = "Connected"
+        startTimer()
+
+        // Store call data for RN
+        IncomingCallModule.activeCallData = Bundle().apply {
+            putString("caller_name", callerName)
+            putString("call_id", callId)
+            putString("channel_name", channelName)
+            putString("agora_token", agoraToken)
+        }
+
+        // Launch MainActivity to bring RN app to foreground
+        val mainIntent = Intent(this, MainActivity::class.java).apply {
+            action = "ACTION_ACCEPT_CALL"
+            putExtra("caller_name", callerName)
+            putExtra("call_id", callId)
+            putExtra("channel_name", channelName)
+            putExtra("agora_token", agoraToken)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(mainIntent)
+
+        // Dismiss keyguard
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+            km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() { finish() }
+            })
+        }
+    }
+
+    private fun startTimer() {
+        timer = Timer()
+        val tvTimer = findViewById<TextView>(R.id.tvTimer)
+        tvTimer.visibility = View.VISIBLE
+        timer?.scheduleAtFixedRate(object : TimerTask() {
+            override fun run() {
+                secondsElapsed++
+                runOnUiThread {
+                    tvTimer.text = String.format("%02d:%02d", secondsElapsed / 60, secondsElapsed % 60)
+                }
+            }
+        }, 1000, 1000)
+    }
+
+    private fun handleDecline() {
+        stopRingtone()
+        val callId = intent.getStringExtra("call_id") ?: ""
+        val isIncoming = findViewById<LinearLayout>(R.id.layoutIncoming).visibility == View.VISIBLE
+
+        if (callId.isNotEmpty()) {
+            if (isIncoming) ApiUtils.rejectCall(this, callId)
+            else ApiUtils.endCall(this, callId)
+        }
+
+        timer?.cancel()
+        IncomingCallModule.activeCallData = null
+        finish()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        stopRingtone()
+        try { unregisterReceiver(dismissReceiver) } catch (e: Exception) {}
+        timer?.cancel()
+    }
+}
+```
+
+### 4. [IncomingCallService.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallService.kt) — Foreground Service
+
+```kotlin
+package com.truckmitr
+
+import android.app.*
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationCompat
+
+class IncomingCallService : Service() {
+
+    private var callId: String? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val timeoutRunnable = Runnable {
+        callId?.let { com.truckmitr.utils.ApiUtils.rejectCall(this, it) }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "STOP") {
+            handler.removeCallbacks(timeoutRunnable)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val callerName = intent?.getStringExtra("callerName") ?: "Unknown"
+        val currentCallId = intent?.getStringExtra("callId") ?: ""
+        val channelName = intent?.getStringExtra("channelName") ?: ""
+        val agoraToken = intent?.getStringExtra("agoraToken") ?: ""
+        this.callId = currentCallId
+
+        val notification = buildCallNotification(callerName, currentCallId, channelName, agoraToken)
+
+        handler.removeCallbacks(timeoutRunnable)
+        handler.postDelayed(timeoutRunnable, 30000) // 30s timeout
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(IncomingCallModule.NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+            } else {
+                startForeground(IncomingCallModule.NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) { stopSelf() }
+
+        return START_NOT_STICKY
+    }
+
+    private fun buildCallNotification(
+        callerName: String, callId: String, channelName: String, agoraToken: String
+    ): Notification {
+        // Accept intent
+        val acceptIntent = Intent(this, IncomingCallActivity::class.java).apply {
+            action = "ACTION_ACCEPT_CALL"
+            putExtra("caller_name", callerName); putExtra("call_id", callId)
+            putExtra("channel_name", channelName); putExtra("agora_token", agoraToken)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val acceptPending = PendingIntent.getActivity(this, 1, acceptIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+        // Decline intent
+        val declineIntent = Intent(this, IncomingCallActivity::class.java).apply {
+            action = "ACTION_DECLINE_CALL"; putExtra("call_id", callId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val declinePending = PendingIntent.getActivity(this, 2, declineIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+        // Full-screen intent (shows on lock screen)
+        val fullScreenIntent = Intent(this, IncomingCallActivity::class.java).apply {
+            action = "ACTION_FULL_SCREEN_CALL"
+            putExtra("caller_name", callerName); putExtra("call_id", callId)
+            putExtra("channel_name", channelName); putExtra("agora_token", agoraToken)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val fullScreenPending = PendingIntent.getActivity(this, 3, fullScreenIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+        return NotificationCompat.Builder(this, IncomingCallModule.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Incoming Video Call")
+            .setContentText("$callerName is calling...")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true).setAutoCancel(false)
+            .setFullScreenIntent(fullScreenPending, true)
+            .addAction(android.R.drawable.ic_menu_call, "✅ Accept", acceptPending)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "❌ Decline", declinePending)
+            .setTimeoutAfter(30000)
+            .build()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onDestroy() { super.onDestroy(); handler.removeCallbacks(timeoutRunnable) }
+}
+```
+
+### 5. [IncomingCallPackage.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/IncomingCallPackage.kt) — RN Package Registration
+
+```kotlin
+package com.truckmitr
+
+import com.facebook.react.ReactPackage
+import com.facebook.react.bridge.NativeModule
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.uimanager.ViewManager
+
+class IncomingCallPackage : ReactPackage {
+    override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> {
+        return listOf(IncomingCallModule(reactContext))
+    }
+    override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> {
+        return emptyList()
+    }
+}
+```
+
+> **Note:** Register this package in `MainApplication.kt`:
+> ```kotlin
+> override fun getPackages(): List<ReactPackage> = PackageList(this).packages.apply {
+>     add(IncomingCallPackage())
+> }
+> ```
+
+### 6. [utils/ApiUtils.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/utils/ApiUtils.kt) — Native HTTP Client for Call APIs
+
+```kotlin
+package com.truckmitr.utils
+
+import android.content.Context
+import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+
+object ApiUtils {
+    private const val BASE_URL = "https://devtruckmitr.in/"
+    private val client = OkHttpClient()
+
+    fun rejectCall(context: Context, callId: String) = makeCallApi(context, "reject", callId)
+    fun acceptCall(context: Context, callId: String) = makeCallApi(context, "accept", callId)
+    fun endCall(context: Context, callId: String) = makeCallApi(context, "end", callId)
+
+    private fun makeCallApi(context: Context, action: String, callId: String) {
+        val token = StorageUtils.getUserToken(context) ?: return
+
+        val json = if (callId.toLongOrNull() != null) """{"call_id": $callId}"""
+                   else """{"call_id": "$callId"}"""
+
+        val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder()
+            .url("${BASE_URL}api/call/$action")
+            .post(body)
+            .addHeader("Authorization", "Bearer $token")
+            .addHeader("Accept", "application/json")
+            .build()
+
+        client.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {}
+            override fun onResponse(call: Call, response: Response) { response.close() }
+        })
+    }
+}
+```
+
+### 7. [utils/StorageUtils.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/utils/StorageUtils.kt) — Read AsyncStorage Token from Native
+
+```kotlin
+package com.truckmitr.utils
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+
+object StorageUtils {
+    fun getUserToken(context: Context): String? {
+        var db: SQLiteDatabase? = null
+        var token: String? = null
+        try {
+            val dbPath = context.getDatabasePath("RKStorage").absolutePath
+            db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY)
+            val cursor = db.rawQuery(
+                "SELECT value FROM catalystLocalStorage WHERE key = ?",
+                arrayOf("@user_token")
+            )
+            if (cursor.moveToFirst()) token = cursor.getString(0)
+            cursor.close()
+        } catch (e: Exception) {} finally { db?.close() }
+        return token
+    }
+}
+```
+
+### 8. [MainActivity.kt](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/java/com/truckmitr/MainActivity.kt) — Call Intent Handling
+
+```kotlin
+package com.truckmitr
+
+import android.os.Bundle
+import com.facebook.react.ReactActivity
+import com.facebook.react.ReactActivityDelegate
+import com.facebook.react.defaults.DefaultReactActivityDelegate
+
+class MainActivity : ReactActivity() {
+
+    override fun getMainComponentName(): String = "TruckMitr"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(null)
+        // Handle call from killed state — RN will pick up via getCallData()
+        if (intent?.action == "ACTION_ACCEPT_CALL") {
+            // Navigation handled by Routes.tsx
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // Emit event to RN when app is already in foreground
+        if (intent.action == "ACTION_ACCEPT_CALL") {
+            try {
+                val reactContext = reactInstanceManager?.currentReactContext
+                reactContext?.getJSModule(
+                    com.facebook.react.modules.core.DeviceEventManagerModule
+                        .RCTDeviceEventEmitter::class.java
+                )?.emit("onCallAccepted", null)
+            } catch (e: Exception) {}
+        }
+    }
+
+    override fun createReactActivityDelegate(): ReactActivityDelegate =
+        DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)
+}
+```
+
+---
+
+## Android Manifest Configuration
+
+Key entries needed in [AndroidManifest.xml](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/AndroidManifest.xml):
+
+```xml
+<!-- Permissions -->
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.VIBRATE" />
+<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" />
+<uses-permission android:name="android.permission.CAMERA" />
+<uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+<!-- Inside <application> -->
+
+<!-- Incoming Call Activity (shows on lock screen) -->
+<activity
+    android:name=".IncomingCallActivity"
+    android:exported="false"
+    android:showOnLockScreen="true"
+    android:turnScreenOn="true"
+    android:showWhenLocked="true"
+    android:launchMode="singleTop"
+    android:theme="@android:style/Theme.NoTitleBar"
+    android:noHistory="true" />
+
+<!-- Custom Firebase Messaging Service -->
+<service
+    android:name=".MyFirebaseMessagingService"
+    android:exported="true">
+    <intent-filter android:priority="999">
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+    </intent-filter>
+</service>
+
+<!-- Foreground Service for non-dismissable notification -->
+<service
+    android:name=".IncomingCallService"
+    android:foregroundServiceType="shortService"
+    android:exported="false" />
+
+<!-- Agora screen sharing (optional) -->
+<service android:name="io.agora.rtc2.extensions.MediaProjectionMgr$LocalScreenSharingService" />
+<activity android:name="io.agora.rtc2.extensions.MediaProjectionMgr$LocalScreenCaptureAssistantActivity" />
+```
+
+---
+
+## Android Layout XML
+
+### [res/layout/activity_incoming_call.xml](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/res/layout/activity_incoming_call.xml)
+
+This layout has two states:
+- **Incoming state** (`layoutIncoming`): Shows Accept + Decline buttons
+- **Active state** (`layoutActive`): Shows End Call button + timer
+
+The full XML is available in the codebase at:
+[android/app/src/main/res/layout/activity_incoming_call.xml](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/src/main/res/layout/activity_incoming_call.xml)
+
+You'll also need these drawables:
+- `call_screen_bg` — dark gradient background
+- `caller_avatar_bg` — circular avatar background
+- `circle_button_red` — red circular button drawable
+- `circle_button_green` — green circular button drawable
+- `ic_call_accept` — accept call icon
+- `ic_call_decline` — decline call icon
+- `ic_videocam` — video camera icon
+- `ic_notification` — notification small icon
+
+---
+
+## Call Initiation (Transporter Side)
+
+The transporter initiates a video call to a driver by calling:
+
+```typescript
+const logVideoCallStart = async (driver: any) => {
+    const formData = new FormData();
+    formData.append('id', driver?.application_id?.toString());
+    formData.append('job_id', driver?.job_id);
+    formData.append('start_at', moment().format('YYYY-MM-DD HH:mm:ss'));
+
+    const response = await axiosInstance.post(END_POINTS.VIDEO_CALL_TRANSPORTER, formData);
+};
+```
+
+The **backend** then:
+1. Creates a call log record
+2. Generates an Agora channel name and token
+3. Sends a **FCM data-only push** to the driver with `type: "VIDEO_CALL"`, `callerName`, `callId`, `channelName`, `agoraToken`
+
+---
+
+## NPM Dependencies
+
+```json
+{
+  "react-native-agora": "^4.x.x",
+  "@react-native-firebase/messaging": "^18.x.x",
+  "@notifee/react-native": "^7.x.x",
+  "react-native-vector-icons": "^10.x.x",
+  "react-native-safe-area-context": "^4.x.x",
+  "@react-navigation/native": "^6.x.x"
+}
+```
+
+**Android native dependency** (in [android/app/build.gradle](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/android/app/build.gradle)):
+```groovy
+implementation 'com.squareup.okhttp3:okhttp:4.11.0'
+```
+
+---
+
+## API Endpoints
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `api/call/accept` | POST | Notify server call was accepted. Body: `{ call_id }` |
+| `api/call/reject` | POST | Notify server call was rejected. Body: `{ call_id }` |
+| `api/call/end` | POST | Notify server call ended. Body: `{ call_id }` |
+| `api/call-logs/video-interview` | POST | Transporter logs a video call start. Body: `{ id, job_id, start_at }` |
+
+> **FCM Payload from Backend** (data-only push, no notification key):
+> ```json
+> {
+>   "type": "VIDEO_CALL",
+>   "callerName": "Transporter Name",
+>   "call_id": "123",
+>   "channelName": "channel_abc",
+>   "agoraToken": "007eJx..."
+> }
+> ```
+
+---
+
+> [!IMPORTANT]
+> The Zego Cloud integration ([src/utils/zegoService/index.tsx](file:///Users/sourabhsingh/Desktop/sourabh/TruckMitr_Mobile_App/src/utils/zegoService/index.tsx)) is **fully commented out** and not in use. The app exclusively uses **Agora RTC** for video calling.
