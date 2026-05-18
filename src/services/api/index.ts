@@ -3,6 +3,7 @@
  * All API calls organized by role
  */
 
+import axios from 'axios';
 import { apiClient, ApiResponse } from './client';
 import { WELCOME_TELECALLING_ENDPOINTS, COMMON_ENDPOINTS, MATCHMAKING_TELECALLING_ENDPOINTS, INTERVIEW_SCHEDULER_ENDPOINTS, IVR_CONFIG } from './config';
 
@@ -384,6 +385,11 @@ export const welcomeTelecallingApi = {
         getDashboard: (): Promise<ApiResponse<DashboardData>> => {
             return apiClient.get(WELCOME_TELECALLING_ENDPOINTS.PERFORMANCE.GET_DASHBOARD);
         },
+
+        getDashboardNew: (): Promise<ApiResponse<any>> => {
+            return apiClient.get(WELCOME_TELECALLING_ENDPOINTS.PERFORMANCE.GET_DASHBOARD_NEW);
+        },
+
         getPerformance: (filter?: string): Promise<ApiResponse<any>> => {
             return apiClient.get(WELCOME_TELECALLING_ENDPOINTS.PERFORMANCE.GET_PERFORMANCE, { filter });
         },
@@ -460,6 +466,13 @@ export const commonApi = {
 
         markAllRead: (): Promise<ApiResponse> => {
             return apiClient.post(COMMON_ENDPOINTS.NOTIFICATIONS.MARK_ALL_READ);
+        },
+    },
+
+    states: {
+        getAll: (): Promise<ApiResponse<any>> => {
+            // States API doesn't require authentication
+            return axios.get('https://truckmitr.com/api/states');
         },
     },
 
@@ -783,14 +796,17 @@ export const matchmakingTelecallingApi = {
         initiateIvrCall: (params: any): Promise<ApiResponse<any>> => {
             return apiClient.post(MATCHMAKING_TELECALLING_ENDPOINTS.LEADS.INITIATE_IVR_CALL, params);
         },
-        globalSearchDriver: (params?: { search?: string; filter?: string; cursor?: number; per_page?: number; state: string }): Promise<ApiResponse<any>> => {
+        globalSearchDriver: (params?: { search?: string; filter?: string; cursor?: number; per_page?: number; state?: string }): Promise<ApiResponse<any>> => {
             return apiClient.get(MATCHMAKING_TELECALLING_ENDPOINTS.LEADS.GLOBAL_SEARCH_DRIVER, params);
+        },
+        getUsersData: (params?: { subscription?: 'subscribed' | 'unsubscribed'; applied_job?: 'applied' | 'not_applied'; state?: number; cursor?: number; per_page?: number }): Promise<ApiResponse<any>> => {
+            return apiClient.get(MATCHMAKING_TELECALLING_ENDPOINTS.LEADS.GET_USERS_DATA, params);
         },
     },
 
     // Call Management
     callManagement: {
-        getCalls: (type: 'driver' | 'transporter' | 'con_call' | 'social_media', cursor?: number): Promise<ApiResponse<any>> => {
+        getCalls: (type: 'driver' | 'transporter' | 'con_call' | 'social_media' | 'agree_for_subscription', cursor?: number): Promise<ApiResponse<any>> => {
             const params: any = { type };
             if (cursor) params.cursor = cursor;
             return apiClient.get(MATCHMAKING_TELECALLING_ENDPOINTS.CALL_MANAGEMENT.GET_CALLS, params);

@@ -701,7 +701,8 @@ const CallHistory = ({ navigation }: any) => {
 
             const type = activeTab === 'Drivers' ? 'driver' :
                 activeTab === 'Transporters' ? 'transporter' :
-                    activeTab === 'SocialCalls' ? 'social_media' : 'con_call';
+                    activeTab === 'SocialCalls' ? 'social_media' :
+                        activeTab === 'AgreeSubscription' ? 'agree_for_subscription' : 'con_call';
             const response = await matchmakingTelecallingApi.callManagement.getCalls(type as any, cursor);
 
             console.log(`${activeTab} Response:`, JSON.stringify(response.data, null, 2));
@@ -1377,6 +1378,13 @@ const CallHistory = ({ navigation }: any) => {
                     >
                         <Text style={[styles.topTabText, activeTab === 'ConCalls' && styles.topTabTextActive]}>Con Calls</Text>
                         {activeTab === 'ConCalls' && <View style={styles.tabIndicator} />}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={[styles.topTab, activeTab === 'AgreeSubscription' && styles.topTabActive]}
+                        onPress={() => { setActiveTab('AgreeSubscription'); setSelectedItemHistory(null); }}
+                    >
+                        <Text style={[styles.topTabText, activeTab === 'AgreeSubscription' && styles.topTabTextActive]}>Agree Subscription</Text>
+                        {activeTab === 'AgreeSubscription' && <View style={styles.tabIndicator} />}
                     </TouchableOpacity>
                 </ScrollView>
             </View>

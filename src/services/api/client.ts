@@ -137,6 +137,9 @@ class ApiClient {
                 }
             }
 
+            console.log('🌐 API GET Request:', url);
+            console.log('🔑 Auth Token Present:', !!this.authToken);
+
             const response = await fetch(url, {
                 method: 'GET',
                 headers: this.getHeaders(),

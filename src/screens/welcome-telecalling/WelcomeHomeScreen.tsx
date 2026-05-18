@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import {
     View,
@@ -16,7 +16,16 @@ import {
     Clipboard,
     ScrollView,
     Dimensions,
+    Animated,
+    LayoutAnimation,
+    UIManager,
+    Platform,
 } from 'react-native';
+
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+    UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FontAwesome6 from '@react-native-vector-icons/fontawesome6';
 import Ionicons from '@react-native-vector-icons/ionicons';
@@ -300,7 +309,7 @@ const LeadCard = React.memo(({ item, navigation, currentUser, onShowPendingFeedb
 ));
 
 // Each tab screen — only renders the lead list. No outer ScrollView nesting.
-const LeadsTabList = React.memo(({ status, navigation, searchQuery: parentSearchQuery, currentUser, onShowPendingFeedback }: { status: string | null, navigation: any, searchQuery: string, currentUser: any, onShowPendingFeedback: (data: any) => void }) => {
+const LeadsTabList = React.memo(({ status, navigation, searchQuery: parentSearchQuery, currentUser, onShowPendingFeedback, headerComponent }: { status: string | null, navigation: any, searchQuery: string, currentUser: any, onShowPendingFeedback: (data: any) => void, headerComponent?: React.ReactNode }) => {
     const dispatch = useAppDispatch();
     const { leads, loading, loadingMore, hasMore } = useAppSelector(state => state.leads);
 
@@ -561,14 +570,17 @@ const LeadsTabList = React.memo(({ status, navigation, searchQuery: parentSearch
                     initialNumToRender={10} // Render 10 items initially
                     windowSize={10} // Keep 10 screens worth of items in memory
                     ListHeaderComponent={
-                        <View style={styles.listHeaderTab}>
-                            <Text style={styles.listTitle}>
-                                {status === 'GreenlineSurvey' ? 'Greenline Survey Leads' : (status ? `${status} Leads` : 'ALL LEADS')}
-                            </Text>
-                            <TouchableOpacity onPress={() => setShowFilterModal(true)}>
-                                <FontAwesome6 name="sliders" size={18} color="#94A3B8" iconStyle="solid" />
-                            </TouchableOpacity>
-                        </View>
+                        <>
+                            {headerComponent}
+                            <View style={styles.listHeaderTab}>
+                                <Text style={styles.listTitle}>
+                                    {status === 'GreenlineSurvey' ? 'Greenline Survey Leads' : (status ? `${status} Leads` : 'ALL LEADS')}
+                                </Text>
+                                <TouchableOpacity onPress={() => setShowFilterModal(true)}>
+                                    <FontAwesome6 name="sliders" size={18} color="#94A3B8" iconStyle="solid" />
+                                </TouchableOpacity>
+                            </View>
+                        </>
                     }
                     ListFooterComponent={
                         <>
@@ -695,175 +707,204 @@ const LeadsTabList = React.memo(({ status, navigation, searchQuery: parentSearch
     );
 });
 
-const WelcomeStats = ({ navigation, stats, loading }: { navigation: any; stats: any; loading: boolean }) => {
+// StatRow defined OUTSIDE WelcomeStats so React.memo actually works
+const StatRow = React.memo(({ icon, iconBg, label, value, valueColor }: any) => (
+    <View style={styles.collapsibleStatRow}>
+        <View style={styles.collapsibleStatLeft}>
+            <View style={styles.collapsibleStatIcon}>
+                <Ionicons name={icon} size={14} color={valueColor || '#878787'} />
+            </View>
+            <Text style={styles.collapsibleStatLabel}>{label}</Text>
+        </View>
+        <View style={styles.collapsibleStatRight}>
+            <Text style={[styles.collapsibleStatValue, { color: valueColor || '#212121' }]}>{value}</Text>
+        </View>
+    </View>
+));
+
+const WelcomeStats = React.memo(({ navigation, stats, loading, counts }: { navigation: any; stats: any; loading: boolean; counts: any }) => {
+    const [expandedSection, setExpandedSection] = useState<string | null>('registration');
+
+    // Debug logs
+    console.log('WelcomeStats - stats:', stats);
+    console.log('WelcomeStats - registration_stats:', stats?.registration_stats);
+    console.log('WelcomeStats - social_media_stats:', stats?.social_media_stats);
+    console.log('WelcomeStats - agree_for_subscription:', stats?.agree_for_subscription);
+
     if (loading) {
         return (
-            <View style={[styles.statsScrollContainer, { justifyContent: 'center', alignItems: 'center', height: 120 }]}>
+            <View style={{ justifyContent: 'center', alignItems: 'center', height: 120, paddingHorizontal: 16 }}>
                 <ActivityIndicator size="large" color={Colors.primary} />
             </View>
         );
     }
 
-    const { calls_pending, subscriptions, call_time, leads_distribution } = stats || {};
+    const { calls_pending, subscriptions, leads_distribution, registration_stats, social_media_stats, agree_for_subscription } = stats || {};
+
+    const toggleSection = (section: string) => {
+        setExpandedSection(prev => prev === section ? null : section);
+    };
 
     return (
-        <View style={styles.statsScrollContainer}>
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.statsRow}
-            >
-                {/* Today Leads Card */}
-                <TouchableOpacity
-                    style={[styles.statCard, { backgroundColor: '#FFF7ED', borderColor: '#FFEDD5' }]}
+        <View style={styles.collapsibleStatsContainer}>
+            {/* Registration Data Section */}
+            <View style={styles.collapsibleSection}>
+                <TouchableOpacity 
+                    style={styles.collapsibleHeader}
+                    onPress={() => toggleSection('registration')}
+                    activeOpacity={0.7}
                 >
-                    <View style={[styles.statIconBox, { backgroundColor: '#F97316' }]}>
-                        <Ionicons name="people" size={20} color="#FFF" />
-                    </View>
-                    <View>
-                        <Text style={styles.statValue}>{leads_distribution?.total_leads || 0}</Text>
-                        <Text style={styles.statLabel}>Today Leads</Text>
-                    </View>
-                    <View style={[styles.statTrend, { backgroundColor: '#FFEDD5' }]}>
-                        <Text style={[styles.trendText, { color: '#F97316', fontSize: 8 }]}>Last 24h</Text>
-                    </View>
-                </TouchableOpacity>
-
-                {/* Registered Users Card */}
-                <TouchableOpacity
-                    style={[styles.statCard, { backgroundColor: '#F5F3FF', borderColor: '#EDE9FE' }]}
-                >
-                    <View style={[styles.statIconBox, { backgroundColor: '#8B5CF6' }]}>
-                        <FontAwesome6 name="user-check" size={16} color="#FFF" iconStyle="solid" />
-                    </View>
-                    <View>
-                        <Text style={styles.statValue}>{leads_distribution?.registered_users?.total || 0}</Text>
-                        <Text style={styles.statLabel}>Reg. Users</Text>
-                    </View>
-                    <View style={[styles.statTrend, { backgroundColor: '#EDE9FE' }]}>
-                        <Text style={[styles.trendText, { color: '#8B5CF6' }]}>D:{leads_distribution?.registered_users?.drivers} T:{leads_distribution?.registered_users?.transporters}</Text>
-                    </View>
-                </TouchableOpacity>
-
-                {/* Social Media Leads Card */}
-                <TouchableOpacity
-                    style={[styles.statCard, { backgroundColor: '#F0FDFA', borderColor: '#CCFBF1' }]}
-                >
-                    <View style={[styles.statIconBox, { backgroundColor: '#0D9488' }]}>
-                        <FontAwesome6 name="hashtag" size={16} color="#FFF" iconStyle="solid" />
-                    </View>
-                    <View>
-                        <Text style={styles.statValue}>{leads_distribution?.social_media_leads?.total || 0}</Text>
-                        <Text style={styles.statLabel}>Social Leads</Text>
-                    </View>
-                    <View style={[styles.statTrend, { backgroundColor: '#CCFBF1', flexDirection: 'column', alignItems: 'flex-start', paddingHorizontal: 6, paddingVertical: 4 }]}>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
-                            <Text style={[styles.trendText, { color: '#0D9488', fontSize: 8 }]}>FB:{leads_distribution?.social_media_leads?.by_source?.facebook || 0}</Text>
-                            <Text style={[styles.trendText, { color: '#0D9488', fontSize: 8 }]}>IN:{leads_distribution?.social_media_leads?.by_source?.instagram || 0}</Text>
+                    <View style={styles.collapsibleHeaderLeft}>
+                        <View style={styles.collapsibleHeaderIcon}>
+                            <Ionicons name="clipboard-outline" size={16} color="#212121" />
                         </View>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
-                            <Text style={[styles.trendText, { color: '#0D9488', fontSize: 8 }]}>WA:{leads_distribution?.social_media_leads?.by_source?.whatsapp || 0}</Text>
-                            <Text style={[styles.trendText, { color: '#0D9488', fontSize: 8 }]}>TF:{leads_distribution?.social_media_leads?.by_source?.tollfree || 0}</Text>
+                        <Text style={styles.collapsibleHeaderTitle}>Registration Data</Text>
+                    </View>
+                    <View style={styles.collapsibleHeaderRight}>
+                        <Text style={styles.collapsibleViewDetails}>View Details</Text>
+                        <Ionicons 
+                            name={expandedSection === 'registration' ? 'chevron-up' : 'chevron-down'} 
+                            size={16} 
+                            color="#878787" 
+                        />
+                    </View>
+                </TouchableOpacity>
+
+                <View style={{ display: expandedSection === 'registration' ? 'flex' : 'none' }}>
+                    <View style={styles.collapsibleContent}>
+                        <StatRow icon="person-add" iconBg="transparent" label="Today's Fresh" value={registration_stats?.total_leads || 0} valueColor="#3B82F6" />
+                        <StatRow icon="checkmark-circle" iconBg="transparent" label="Today's Connected" value={registration_stats?.connected || 0} valueColor="#10B981" />
+                        <StatRow icon="close-circle" iconBg="transparent" label="Today's Not Connected" value={registration_stats?.not_connected || 0} valueColor="#EF4444" />
+                        <StatRow icon="time" iconBg="transparent" label="Today's Callback Later" value={registration_stats?.callback_later || 0} valueColor="#F59E0B" />
+                        <StatRow icon="moon" iconBg="transparent" label="Today's Pending" value={registration_stats?.pending || 0} valueColor="#A855F7" />
+                        
+                        <View style={styles.collapsibleFooter}>
+                            <View>
+                                <Text style={styles.collapsibleFooterLabel}>Total Pending Registrations</Text>
+                                <Text style={styles.collapsibleFooterSubtext}>All pending follow-ups</Text>
+                            </View>
+                            <Text style={[styles.collapsibleFooterValue, { color: '#3B82F6' }]}>
+                                {registration_stats?.total_pending || 0}
+                            </Text>
                         </View>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
-                            <Text style={[styles.trendText, { color: '#0D9488', fontSize: 8 }]}>OB:{leads_distribution?.social_media_leads?.by_source?.OBD || 0}</Text>
-                            <Text style={[styles.trendText, { color: '#0D9488', fontSize: 8 }]}>OT:{leads_distribution?.social_media_leads?.by_source?.other || 0}</Text>
+                        
+                    </View>
+                </View>
+            </View>
+
+            {/* Social Media Leads Section */}
+            <View style={styles.collapsibleSection}>
+                <TouchableOpacity 
+                    style={styles.collapsibleHeader}
+                    onPress={() => toggleSection('social')}
+                    activeOpacity={0.7}
+                >
+                    <View style={styles.collapsibleHeaderLeft}>
+                        <View style={styles.collapsibleHeaderIcon}>
+                            <Ionicons name="share-social" size={16} color="#212121" />
+                        </View>
+                        <Text style={styles.collapsibleHeaderTitle}>Social Media Leads</Text>
+                    </View>
+                    <View style={styles.collapsibleHeaderRight}>
+                        <Text style={styles.collapsibleViewDetails}>View Details</Text>
+                        <Ionicons 
+                            name={expandedSection === 'social' ? 'chevron-up' : 'chevron-down'} 
+                            size={16} 
+                            color="#878787" 
+                        />
+                    </View>
+                </TouchableOpacity>
+
+                <View style={{ display: expandedSection === 'social' ? 'flex' : 'none' }}>
+                    <View style={styles.collapsibleContent}>
+                        <StatRow icon="person-add" iconBg="transparent" label="Today's Fresh" value={social_media_stats?.total_leads || 0} valueColor="#3B82F6" />
+                        <StatRow icon="checkmark-circle" iconBg="transparent" label="Today's Connected" value={social_media_stats?.connected || 0} valueColor="#10B981" />
+                        <StatRow icon="close-circle" iconBg="transparent" label="Today's Not Connected" value={social_media_stats?.not_connected || 0} valueColor="#EF4444" />
+                        <StatRow icon="time" iconBg="transparent" label="Today's Callback Later" value={social_media_stats?.callback_later || 0} valueColor="#F59E0B" />
+                        <StatRow icon="moon" iconBg="transparent" label="Today's Pending" value={social_media_stats?.pending || 0} valueColor="#A855F7" />
+                        
+                        <View style={styles.collapsibleFooter}>
+                            <View>
+                                <Text style={styles.collapsibleFooterLabel}>Total Pending Social Media</Text>
+                                <Text style={styles.collapsibleFooterSubtext}>All pending follow-ups</Text>
+                            </View>
+                            <Text style={[styles.collapsibleFooterValue, { color: '#0D9488' }]}>
+                                {social_media_stats?.total_pending || 0}
+                            </Text>
                         </View>
                     </View>
-                </TouchableOpacity>
+                </View>
+            </View>
 
-                {/* Pending Calls Card */}
-                <TouchableOpacity
-                    style={[styles.statCard, { backgroundColor: '#EFF6FF', borderColor: '#DBEAFE' }]}
-                    onPress={() => navigation.navigate('pending_call')}
+            {/* Agree for Subscription Section */}
+            <View style={styles.collapsibleSection}>
+                <TouchableOpacity 
+                    style={styles.collapsibleHeader}
+                    onPress={() => toggleSection('subscription')}
+                    activeOpacity={0.7}
                 >
-                    <View style={[styles.statIconBox, { backgroundColor: '#3B82F6' }]}>
-                        <FontAwesome6 name="phone" size={16} color="#FFF" iconStyle="solid" />
+                    <View style={styles.collapsibleHeaderLeft}>
+                        <View style={styles.collapsibleHeaderIcon}>
+                            <FontAwesome6 name="indian-rupee-sign" size={14} color="#212121" iconStyle="solid" />
+                        </View>
+                        <Text style={styles.collapsibleHeaderTitle}>Agree for Subscription</Text>
                     </View>
-                    <View>
-                        <Text style={styles.statValue}>{calls_pending?.total || 0}</Text>
-                        <Text style={styles.statLabel}>Pending Calls</Text>
-                    </View>
-                    <View style={[styles.statTrend, { backgroundColor: '#DBEAFE' }]}>
-                        <Text style={[styles.trendText, { color: '#3B82F6' }]}>R:{calls_pending?.registered_users || 0} S:{calls_pending?.social_media_leads || 0}</Text>
-                    </View>
-                </TouchableOpacity>
-
-                {/* Subscriptions Card */}
-                <TouchableOpacity
-                    style={[styles.statCard, { backgroundColor: '#F0FDF4', borderColor: '#DCFCE7' }]}
-                    onPress={() => navigation.navigate('SelfSubscriptions')}
-                >
-                    <View style={[styles.statIconBox, { backgroundColor: '#10B981' }]}>
-                        <FontAwesome6 name="credit-card" size={16} color="#FFF" iconStyle="solid" />
-                    </View>
-                    <View>
-                        <Text style={styles.statValue}>{subscriptions || 0}</Text>
-                        <Text style={styles.statLabel}>Subscriptions</Text>
-                    </View>
-                </TouchableOpacity>
-
-                {/* Call Time Card */}
-                <TouchableOpacity
-                    style={[styles.statCard, { backgroundColor: '#FAF5FF', borderColor: '#F3E8FF' }]}
-                >
-                    <View style={[styles.statIconBox, { backgroundColor: '#A855F7' }]}>
-                        <Ionicons name="time" size={20} color="#FFF" />
-                    </View>
-                    <View>
-                        <Text style={styles.statValue}>{call_time || '0s'}</Text>
-                        <Text style={styles.statLabel}>Call Time</Text>
+                    <View style={styles.collapsibleHeaderRight}>
+                        <TouchableOpacity 
+                            onPress={(e) => {
+                                e.stopPropagation();
+                                navigation.navigate('SelfSubscriptions');
+                            }}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            activeOpacity={0.6}
+                        >
+                            <Text style={styles.collapsibleViewDetails}>View Details</Text>
+                        </TouchableOpacity>
+                        <Ionicons 
+                            name={expandedSection === 'subscription' ? 'chevron-up' : 'chevron-down'} 
+                            size={16} 
+                            color="#878787" 
+                        />
                     </View>
                 </TouchableOpacity>
 
-                {/* Not Connected Calls Card */}
-                <TouchableOpacity
-                    style={[styles.statCard, { backgroundColor: '#fff5f5ff', borderColor: '#ffe8e8ff' }]}
-                    onPress={() => navigation.navigate('NotConnectedLeads')}
-                >
-                    <View style={[styles.statIconBox, { backgroundColor: '#f75555ff' }]}>
-                        <Ionicons name="call-sharp" size={20} color="#FFF" />
+                <View style={{ display: expandedSection === 'subscription' ? 'flex' : 'none' }}>
+                    <View style={styles.collapsibleContent}>
+                        <StatRow icon="checkmark-done" iconBg="transparent" label="Today's Agree for Subscription" value={agree_for_subscription?.today || 0} valueColor="#10B981" />
+                        <StatRow icon="checkmark-circle" iconBg="transparent" label="Total Agree for Subscription" value={agree_for_subscription?.total || 0} valueColor="#10B981" />
                     </View>
-                    <View>
-                        <Text style={styles.statValue}>{leads_distribution?.not_connected_leads || 0}</Text>
-                        <Text style={styles.statLabel}>Not Connected</Text>
-                    </View>
-                    <View style={[styles.statTrend, { backgroundColor: '#f75555ff' }]}>
-                        <Text style={[styles.trendText, { color: '#FFF' }]}>Total</Text>
-                    </View>
-                </TouchableOpacity>
-
-
-                <TouchableOpacity
-                    style={[styles.statCard, { backgroundColor: '#3B82F6', borderColor: '#3B82F6' }]}
-                    onPress={() => navigation.navigate('CallbackRequests')}
-                >
-                    <View style={[styles.statIconBox, { backgroundColor: '#fff' }]}>
-                        <Ionicons name="refresh-circle" size={18} color="#3B82F6" />
-                    </View>
-                    <View>
-                        <Text style={[styles.statValue, { color: '#fff' }]}>{leads_distribution?.callback_later || 0}</Text>
-                        <Text style={[styles.statLabel, { color: '#fff' }]}>Callback Req</Text>
-                    </View>
-                    <View style={[styles.statTrend, { backgroundColor: '#3B82F6' }]}>
-                        <Text style={[styles.trendText, { color: '#fff' }]}>Total</Text>
-                    </View>
-                </TouchableOpacity>
-            </ScrollView>
+                </View>
+            </View>
         </View>
     );
-};
+});
+
+
 
 const WelcomeHomeScreenComponent = ({ navigation }: any) => {
     const dispatch = useAppDispatch();
     const { user } = useAppSelector(state => state.auth);
-    const { loading, callsPending, feedbackMissing, subscriptions, callTime, idleTime, navTime, leadsDistribution } = useAppSelector(state => state.dashboard);
+    const { loading, callsPending, feedbackMissing, subscriptions, callTime, idleTime, navTime, leadsDistribution, registrationStats, socialMediaStats, agreeForSubscription } = useAppSelector(state => state.dashboard);
     const { activeTab: activeStatusTab, searchQuery, counts } = useAppSelector(state => state.leads);
     const telecallerId = String(user?.id || '');
     const [pendingFeedbackData, setPendingFeedbackData] = useState<any>(null);
     const [showPendingSheet, setShowPendingSheet] = useState(false);
     const [pendingSocialLeads, setPendingSocialLeads] = useState<any[]>([]);
     const [showSocialModal, setShowSocialModal] = useState(false);
+
+    // Memoize stats object to prevent WelcomeStats re-renders on every parent render
+    const memoizedStats = useMemo(() => ({
+        calls_pending: callsPending,
+        feedback_missing: feedbackMissing,
+        subscriptions: agreeForSubscription?.total || subscriptions,
+        call_time: callTime,
+        idle_time: idleTime,
+        nav_time: navTime,
+        leads_distribution: leadsDistribution,
+        registration_stats: registrationStats,
+        social_media_stats: socialMediaStats,
+        agree_for_subscription: agreeForSubscription,
+    }), [callsPending, feedbackMissing, subscriptions, callTime, idleTime, navTime, leadsDistribution, registrationStats, socialMediaStats, agreeForSubscription]);
 
     const statusTabs = [
         { id: 'All', label: `All${counts?.all !== undefined ? ` (${counts.all})` : ''}` },
@@ -941,7 +982,6 @@ const WelcomeHomeScreenComponent = ({ navigation }: any) => {
 
     return (
         <SafeAreaView style={styles.container} edges={['top']}>
-
             {/* ── Fixed Header ── */}
             <View style={styles.header}>
                 <View style={styles.userInfo}>
@@ -968,81 +1008,76 @@ const WelcomeHomeScreenComponent = ({ navigation }: any) => {
                 </View>
                 <TouchableOpacity style={styles.notificationBtn}>
                     <Ionicons name="calendar" size={20} color="#64748B" />
-                    {/* <View style={styles.notificationDot} /> */}
                 </TouchableOpacity>
             </View>
 
-            {/* ── Dashboard Stats ── */}
-            <WelcomeStats
-                navigation={navigation}
-                loading={loading}
-                stats={{
-                    calls_pending: callsPending,
-                    feedback_missing: feedbackMissing,
-                    subscriptions: subscriptions,
-                    call_time: callTime,
-                    idle_time: idleTime,
-                    nav_time: navTime,
-                    leads_distribution: leadsDistribution,
-                }}
-            />
-
-            {/* ── Fixed Search Bar ── */}
-            <View style={styles.searchContainer}>
-                <Ionicons name="search" size={20} color="#94A3B8" />
-                <TextInput
-                    placeholder="Search by name, mobile, or TM ID..."
-                    style={styles.searchInput}
-                    placeholderTextColor="#94A3B8"
-                    value={searchQuery}
-                    onChangeText={(text) => dispatch(setSearchQuery(text))}
-                />
-                {searchQuery.length > 0 && (
-                    <TouchableOpacity onPress={() => dispatch(setSearchQuery(''))}>
-                        <Ionicons name="close-circle" size={20} color="#94A3B8" />
-                    </TouchableOpacity>
-                )}
-            </View>
-
-            {/* ── Status Tabs (Chips) ── */}
-            <View style={styles.tabsContainer}>
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.tabsScrollContent}
-                >
-                    {statusTabs.map((tab) => (
-                        <TouchableOpacity
-                            key={tab.id}
-                            style={[
-                                styles.tabChip,
-                                activeStatusTab === tab.id && styles.tabChipActive
-                            ]}
-                            onPress={() => dispatch(setActiveTab(tab.id))}
-                        >
-                            <Text
-                                style={[
-                                    styles.tabChipText,
-                                    activeStatusTab === tab.id && styles.tabChipTextActive
-                                ]}
-                            >
-                                {tab.label}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </ScrollView>
-            </View>
-
-            {/* ── Leads List ── */}
-            <View style={{ flex: 1 }}>
+            {/* ── Single FlatList as main scroll — no nested ScrollView ── */}
                 <LeadsTabList
                     status={activeStatusTab}
                     navigation={navigation}
                     searchQuery={searchQuery}
                     currentUser={user}
                     onShowPendingFeedback={handleShowPendingFeedback}
+                    headerComponent={
+                        <>
+                            {/* ── Dashboard Stats (Collapsible Sections) ── */}
+                            <WelcomeStats
+                                navigation={navigation}
+                                loading={loading}
+                                stats={memoizedStats}
+                                counts={counts}
+                            />
+
+                            {/* ── Search Bar ── */}
+                            <View style={styles.stickySearchWrapper}>
+                                <View style={styles.searchContainer}>
+                                    <Ionicons name="search" size={20} color="#94A3B8" />
+                                    <TextInput
+                                        placeholder="Search by name, mobile, or TM ID..."
+                                        style={styles.searchInput}
+                                        placeholderTextColor="#94A3B8"
+                                        value={searchQuery}
+                                        onChangeText={(text) => dispatch(setSearchQuery(text))}
+                                    />
+                                    {searchQuery.length > 0 && (
+                                        <TouchableOpacity onPress={() => dispatch(setSearchQuery(''))}>
+                                            <Ionicons name="close-circle" size={20} color="#94A3B8" />
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+
+                                {/* ── Status Tabs (Chips) ── */}
+                                <View style={styles.tabsContainer}>
+                                    <ScrollView
+                                        horizontal
+                                        showsHorizontalScrollIndicator={false}
+                                        contentContainerStyle={styles.tabsScrollContent}
+                                    >
+                                        {statusTabs.map((tab) => (
+                                            <TouchableOpacity
+                                                key={tab.id}
+                                                style={[
+                                                    styles.tabChip,
+                                                    activeStatusTab === tab.id && styles.tabChipActive
+                                                ]}
+                                                onPress={() => dispatch(setActiveTab(tab.id))}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.tabChipText,
+                                                        activeStatusTab === tab.id && styles.tabChipTextActive
+                                                    ]}
+                                                >
+                                                    {tab.label}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </ScrollView>
+                                </View>
+                            </View>
+                        </>
+                    }
                 />
-            </View>
 
             {/* Pending Feedback Bottom Sheet */}
             <Modal
@@ -1400,7 +1435,7 @@ const WelcomeHomeScreenComponent = ({ navigation }: any) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F8FAFC',
+        backgroundColor: '#FFFFFF',
     },
     header: {
         flexDirection: 'row',
@@ -1452,7 +1487,7 @@ const styles = StyleSheet.create({
         width: 44,
         height: 44,
         borderRadius: 22,
-        backgroundColor: '#F8FAFC',
+        backgroundColor: '#FFFFFF',
         justifyContent: 'center',
         alignItems: 'center',
         borderWidth: 1,
@@ -1586,7 +1621,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         marginHorizontal: 15,
         marginTop: 15,
-        backgroundColor: '#F1F5F9',
+        backgroundColor: '#FFFFFF',
         borderRadius: 12,
         paddingVertical: 12,
     },
@@ -1615,8 +1650,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: '#FFFFFF',
         marginHorizontal: 15,
-        marginTop: 15,
-        marginBottom: 4,
+        marginTop: 8,
+        marginBottom: 8,
         borderRadius: 12,
         paddingHorizontal: 15,
         height: 50,
@@ -1631,12 +1666,14 @@ const styles = StyleSheet.create({
     },
     tabFlatListContent: {
         paddingHorizontal: 15,
+        backgroundColor: '#FFFFFF',
     },
     listHeaderTab: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         paddingVertical: 15,
+        backgroundColor: '#FFFFFF',
     },
     listTitle: {
         fontSize: 13,
@@ -1672,7 +1709,7 @@ const styles = StyleSheet.create({
         width: 44,
         height: 44,
         borderRadius: 22,
-        backgroundColor: '#F1F5F9',
+        backgroundColor: '#FFFFFF',
         borderWidth: 2,
         borderColor: '#E2E8F0',
         justifyContent: 'center',
@@ -1778,7 +1815,7 @@ const styles = StyleSheet.create({
     metaBtn: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#F8FAFC',
+        backgroundColor: '#FFFFFF',
         paddingHorizontal: 10,
         paddingVertical: 8,
         borderRadius: 10,
@@ -1803,7 +1840,7 @@ const styles = StyleSheet.create({
         flex: 1,
         height: 50,
         borderRadius: 25,
-        backgroundColor: '#F8FAFC',
+        backgroundColor: '#FFFFFF',
         borderWidth: 1,
         borderColor: '#E2E8F0',
         justifyContent: 'center',
@@ -1891,7 +1928,7 @@ const styles = StyleSheet.create({
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#F8FAFC',
+        backgroundColor: '#FFFFFF',
         borderRadius: 12,
         paddingHorizontal: 10,
         paddingVertical: 10,
@@ -1913,7 +1950,7 @@ const styles = StyleSheet.create({
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#F8FAFC',
+        backgroundColor: '#FFFFFF',
         borderRadius: 12,
         paddingHorizontal: 8,
         paddingVertical: 8,
@@ -2055,7 +2092,7 @@ const styles = StyleSheet.create({
         fontWeight: '500',
     },
     userInfoCard: {
-        backgroundColor: '#F8FAFC',
+        backgroundColor: '#FFFFFF',
         borderRadius: 16,
         padding: 16,
         marginBottom: 16,
@@ -2135,7 +2172,7 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
     },
     cancelBtn: {
-        backgroundColor: '#F1F5F9',
+        backgroundColor: '#FFFFFF',
         paddingVertical: 16,
         borderRadius: 16,
         alignItems: 'center',
@@ -2151,6 +2188,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 0,
         borderBottomWidth: 1,
         borderBottomColor: '#F1F5F9',
+        marginBottom: 0,
     },
     tabsScrollContent: {
         paddingHorizontal: 16,
@@ -2247,7 +2285,7 @@ const styles = StyleSheet.create({
     simpleLeadCard: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#F8FAFC',
+        backgroundColor: '#FFFFFF',
         padding: 15,
         borderRadius: 16,
         marginBottom: 12,
@@ -2307,7 +2345,7 @@ const styles = StyleSheet.create({
         elevation: 4,
     },
     viewAllBtn: {
-        backgroundColor: '#F1F5F9',
+        backgroundColor: '#FFFFFF',
         paddingVertical: 14,
         borderRadius: 12,
         alignItems: 'center',
@@ -2328,6 +2366,141 @@ const styles = StyleSheet.create({
         borderRadius: 18,
         justifyContent: 'center',
         alignItems: 'center',
+    },
+    // Collapsible Stats Styles
+    collapsibleStatsContainer: {
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        gap: 10,
+        backgroundColor: '#FFFFFF',
+    },
+    collapsibleSection: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 4,
+        borderWidth: 1,
+        borderColor: '#E0E0E0',
+        overflow: 'hidden',
+    },
+    collapsibleHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        backgroundColor: '#FFFFFF',
+        minHeight: 48,
+    },
+    collapsibleHeaderLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flex: 1,
+        gap: 10,
+    },
+    collapsibleHeaderIcon: {
+        width: 20,
+        height: 20,
+        borderRadius: 0,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: 'transparent',
+    },
+    collapsibleHeaderTitle: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#212121',
+        flex: 1,
+    },
+    collapsibleHeaderRight: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    collapsibleViewDetails: {
+        fontSize: 12,
+        fontWeight: '400',
+        color: '#878787',
+    },
+    collapsibleContent: {
+        borderTopWidth: 1,
+        borderTopColor: '#E0E0E0',
+        backgroundColor: '#FFFFFF',
+    },
+    collapsibleStatRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: '#F5F5F5',
+    },
+    collapsibleStatLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flex: 1,
+        gap: 10,
+    },
+    collapsibleStatIcon: {
+        width: 18,
+        height: 18,
+        borderRadius: 0,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: 'transparent',
+    },
+    collapsibleStatLabel: {
+        fontSize: 13,
+        fontWeight: '400',
+        color: '#212121',
+        flex: 1,
+    },
+    collapsibleStatRight: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    collapsibleStatValue: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#212121',
+    },
+    collapsibleFooter: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        backgroundColor: '#FFFFFF',
+        borderTopWidth: 1,
+        borderTopColor: '#E0E0E0',
+    },
+    collapsibleFooterLabel: {
+        fontSize: 13,
+        fontWeight: '500',
+        color: '#212121',
+    },
+    collapsibleFooterSubtext: {
+        fontSize: 11,
+        fontWeight: '400',
+        color: '#878787',
+        marginTop: 2,
+    },
+    collapsibleFooterValue: {
+        fontSize: 20,
+        fontWeight: '600',
+        color: '#212121',
+    },
+    // Scrollable Section Styles
+    scrollableSection: {
+        flex: 1,
+    },
+    stickySearchWrapper: {
+        backgroundColor: '#FFFFFF',
+        paddingTop: 0,
+    },
+    leadsListContainer: {
+        flex: 1,
+        minHeight: 600,
     },
 });
 

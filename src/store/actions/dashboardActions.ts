@@ -42,18 +42,32 @@ export const fetchDashboard = (forceRefresh: boolean = false) => async (dispatch
 
         dispatch(fetchDashboardStart());
         
-        // Store the request promise for deduplication
-        currentDashboardRequest = api.performance.getDashboard();
+        // Store the request promise for deduplication - using new API
+        currentDashboardRequest = api.performance.getDashboardNew();
         const response = await currentDashboardRequest;
 
-        console.log('Dashboard API Response:', response);
+        console.log('Dashboard API Response:', JSON.stringify(response, null, 2));
 
         if (response.success && response.data) {
-            // The API returns: {"status": true, "data": {...}}
-            // So response.data contains the whole object with status and data
-            const dashboardData = response.data.data || response.data;
+            // The apiClient wraps the response, so response.data contains the full API response
+            // API returns: {"status": true, "data": {...}}
+            // apiClient returns: {success: true, data: {"status": true, "data": {...}}}
             
-            console.log('Dashboard Data:', dashboardData);
+            let dashboardData;
+            
+            // Check if response.data has status and data properties (nested structure)
+            if (response.data.status && response.data.data) {
+                dashboardData = response.data.data;
+                console.log('Using nested data structure');
+            } else {
+                dashboardData = response.data;
+                console.log('Using direct data structure');
+            }
+            
+            console.log('Dashboard Data (processed):', JSON.stringify(dashboardData, null, 2));
+            console.log('Registration Stats:', dashboardData.registration_stats);
+            console.log('Social Media Stats:', dashboardData.social_media_stats);
+            console.log('Agree for Subscription:', dashboardData.agree_for_subscription);
             
             // Update cache
             dashboardCache = {

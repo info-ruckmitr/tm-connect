@@ -694,8 +694,8 @@ const MatchmakingFeedbackScreen = ({ navigation, route }: MatchmakingFeedbackScr
                     />
                 </View>
 
-                {/* Call Recording Section - Only for manual calls */}
-                {callType === 'manual' && !isIvrCall && (
+                {/* Call Recording Section - Only for manual calls and NOT for not_connected */}
+                {callType === 'manual' && !isIvrCall && mainStatus !== 'not_connected' && (
                     <View style={s.uploadSection}>
                         <View style={s.uploadHorizontal}>
                             <Ionicons name="mic-outline" size={18} color={Colors.primary} />
@@ -1112,6 +1112,11 @@ const s = StyleSheet.create({
         borderColor: '#DBEAFE',
         borderStyle: 'solid'
     },
+    uploadBtnDisabled: {
+        backgroundColor: '#F1F5F9',
+        borderColor: '#E2E8F0',
+        opacity: 0.6
+    },
     uploadIconCircle: {
         width: 44,
         height: 44,
@@ -1121,15 +1126,24 @@ const s = StyleSheet.create({
         alignItems: 'center',
         marginBottom: 12
     },
+    uploadIconDisabled: {
+        backgroundColor: '#CBD5E1'
+    },
     uploadBtnText: {
         fontSize: 14,
         fontWeight: '700',
         color: Colors.primary
     },
+    uploadBtnTextDisabled: {
+        color: '#94A3B8'
+    },
     uploadSubText: {
         fontSize: 11,
         color: '#64748B',
         marginTop: 4
+    },
+    uploadSubTextDisabled: {
+        color: '#94A3B8'
     },
     uploadLimitText: {
         fontSize: 10,

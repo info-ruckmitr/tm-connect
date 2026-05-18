@@ -1,8 +1,3 @@
-/**
- * LeadsSearchScreen
- * Optimized version for global driver search.
- */
-
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View,
@@ -26,7 +21,7 @@ import { Colors } from '../../theme/colors';
 import { useAppSelector } from '../../store';
 import { savePendingFeedback } from '../../utils/feedbackHelper';
 import { formatLeadForDisplay } from '../../utils/leadHelper';
-import { matchmakingTelecallingApi, IVR_CONFIG } from '../../services/api';
+import { matchmakingTelecallingApi, IVR_CONFIG, commonApi } from '../../services/api';
 
 // ─── Lead Card ────────────────────────────────────────────────────────────────
 
@@ -241,7 +236,7 @@ const LeadCard = React.memo(({ item, navigation, currentUser, onShowPendingFeedb
 
 const STATUS_TABS = [
     { id: 'All', label: 'All' },
-    { id: 'New', label: 'New' },
+    { id: 'Fresh', label: 'Fresh' },
     { id: 'Pending', label: 'Pending' },
     { id: 'Connected', label: 'Connected' },
     { id: 'NotConnected', label: 'Not Connected' },
@@ -249,10 +244,33 @@ const STATUS_TABS = [
     { id: 'Agree-Subscription', label: 'Agree Subscription' },
 ];
 
+const SUBSCRIPTION_FILTERS = [
+    { id: 'all', label: 'All' },
+    { id: 'subscribed', label: 'Subscribed' },
+    { id: 'unsubscribed', label: 'Unsubscribed' },
+];
+
+const JOB_APPLICATION_FILTERS = [
+    { id: 'all', label: 'All' },
+    { id: 'applied', label: 'Applied' },
+    { id: 'not_applied', label: 'Not Applied' },
+];
+
+interface State {
+    id: number;
+    name: string;
+    codes: string;
+}
+
 const LeadsSearchScreen = ({ navigation }: any) => {
     const { user } = useAppSelector(state => state.auth);
     const [searchQuery, setSearchQuery] = useState('');
     const [activeStatusTab, setActiveStatusTab] = useState('All');
+    const [subscriptionFilter, setSubscriptionFilter] = useState('all');
+    const [jobApplicationFilter, setJobApplicationFilter] = useState('all');
+    const [selectedState, setSelectedState] = useState<State | null>(null);
+    const [states, setStates] = useState<State[]>([]);
+    const [showStateDropdown, setShowStateDropdown] = useState(false);
     const [leads, setLeads] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
@@ -262,10 +280,26 @@ const LeadsSearchScreen = ({ navigation }: any) => {
     const [pendingFeedbackData, setPendingFeedbackData] = useState<any>(null);
     const [showPendingSheet, setShowPendingSheet] = useState(false);
 
+    // Fetch states on mount
+    useEffect(() => {
+        fetchStates();
+    }, []);
+
+    const fetchStates = async () => {
+        try {
+            const response = await commonApi.states.getAll();
+            if (response.data?.status && Array.isArray(response.data.data)) {
+                setStates(response.data.data);
+            }
+        } catch (error) {
+            console.error('Error fetching states:', error);
+        }
+    };
+
     const getFilterValue = (tabStatus: string): string => {
         if (!tabStatus || tabStatus === 'All') return 'All';
         const statusMap: Record<string, string> = {
-            'New': 'new',
+            'Fresh': 'fresh',
             'Pending': 'pending',
             'Connected': 'connected',
             'NotConnected': 'not_interested',
@@ -282,40 +316,95 @@ const LeadsSearchScreen = ({ navigation }: any) => {
         else setLoading(true);
 
         try {
-            const isState = /^[a-zA-Z\s]{4,}$/.test(searchQuery);
             const params: any = {
                 per_page: 15,
-                search: isState ? undefined : (searchQuery || undefined),
-                state: (isState && searchQuery) ? searchQuery : undefined,
-                filter: getFilterValue(activeStatusTab),
             };
+
+            // Add state filter if selected (use state id)
+            if (selectedState) {
+                params.state = selectedState.id;
+            }
+
+            // Add subscription filter (use 'subscription' not 'subscription_status')
+            if (subscriptionFilter && subscriptionFilter !== 'all') {
+                params.subscription = subscriptionFilter;
+            }
+
+            // Add job application filter (only if not 'all')
+            if (jobApplicationFilter && jobApplicationFilter !== 'all') {
+                params.applied_job = jobApplicationFilter;
+            }
+
+            // Add cursor for pagination
             if (cursor) params.cursor = cursor;
 
-            const response = await matchmakingTelecallingApi.leads.globalSearchDriver(params);
+            console.log('🔍 Fetching leads with params:', JSON.stringify(params, null, 2));
+            const response = await matchmakingTelecallingApi.leads.getUsersData(params);
+            console.log('📦 Leads API response:', JSON.stringify(response, null, 2));
 
-            if (response.success && response.data) {
-                const results = Array.isArray(response.data.data) ? response.data.data : [];
-                const pag = response.data.pagination;
+            // Check for authentication error
+            if (!response.success && response.error === 'Unauthenticated.') {
+                console.error('❌ Authentication error - user needs to log in again');
+                Alert.alert(
+                    'Session Expired',
+                    'Your session has expired. Please log in again.',
+                    [{ text: 'OK' }]
+                );
+                setLeads([]);
+                return;
+            }
+
+            // Check for API error
+            if (!response.success) {
+                console.error('❌ API Error:', response.error);
+                Alert.alert('Error', response.error || 'Failed to fetch leads');
+                setLeads([]);
+                return;
+            }
+
+            // Handle response structure: { success: true, data: { status: true, data: [...], pagination: {...} } }
+            if (response && response.data) {
+                let results = [];
+                let pag = null;
+
+                if (response.data.status && Array.isArray(response.data.data)) {
+                    // Expected structure
+                    console.log('✅ Found data array with', response.data.data.length, 'items');
+                    results = response.data.data;
+                    pag = response.data.pagination;
+                } else {
+                    console.log('❌ Unexpected response structure');
+                    console.log('  - response.data.status:', response.data.status);
+                    console.log('  - response.data.data is array:', Array.isArray(response.data.data));
+                }
+
+                console.log('✅ Setting', results.length, 'leads');
 
                 if (isRefresh || !cursor) setLeads(results);
                 else setLeads(prev => [...prev, ...results]);
 
                 setNextCursor(pag?.next_cursor || null);
                 setHasMore(!!pag?.has_more);
+            } else {
+                console.log('❌ Response or response.data is null');
+                setLeads([]);
             }
-        } catch (error) {
-            console.error('Fetch error:', error);
+        } catch (error: any) {
+            console.error('❌ Fetch error:', error);
+            console.error('Error details:', error.response?.data || error.message);
+            Alert.alert('Error', 'Failed to fetch leads. Please try again.');
+            setLeads([]);
         } finally {
             setLoading(false);
             setLoadingMore(false);
             setRefreshing(false);
         }
-    }, [searchQuery, activeStatusTab, loading, loadingMore]);
+    }, [selectedState, subscriptionFilter, jobApplicationFilter]);
 
     useEffect(() => {
-        const timer = setTimeout(() => fetchLeadsData(), searchQuery ? 600 : 0);
-        return () => clearTimeout(timer);
-    }, [searchQuery, activeStatusTab]);
+        console.log('🔄 Effect triggered - State:', selectedState?.name, 'Subscription:', subscriptionFilter, 'Job:', jobApplicationFilter);
+        fetchLeadsData();
+    }, [selectedState, subscriptionFilter, jobApplicationFilter]);
 
     const formattedLeads = useMemo(() => {
         return leads.map(formatLeadForDisplay);
@@ -323,7 +412,7 @@ const LeadsSearchScreen = ({ navigation }: any) => {
 
     const renderHeader = () => (
         <View style={styles.listHeaderTab}>
-            <Text style={styles.listTitle}>{String(activeStatusTab).toUpperCase()} LEADS</Text>
+            <Text style={styles.listTitle}>ALL LEADS</Text>
         </View>
     );
 
@@ -337,24 +426,62 @@ const LeadsSearchScreen = ({ navigation }: any) => {
                 <View style={styles.backBtn} />
             </View>
 
+            {/* State Dropdown */}
             <View style={styles.searchContainer}>
-                <Ionicons name="search" size={20} color="#94A3B8" />
-                <TextInput
-                    placeholder="Search by Name, Mobile, TM ID or State..."
-                    style={styles.searchInput}
-                    placeholderTextColor="#94A3B8"
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                    autoFocus
-                />
-                {searchQuery.length > 0 ? (
-                    <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Ionicons name="location" size={20} color="#94A3B8" />
+                <TouchableOpacity 
+                    style={styles.stateDropdownTrigger}
+                    onPress={() => setShowStateDropdown(true)}
+                >
+                    <Text style={[styles.stateDropdownText, !selectedState && styles.placeholderText]}>
+                        {selectedState ? selectedState.name : 'Select State...'}
+                    </Text>
+                </TouchableOpacity>
+                {selectedState && (
+                    <TouchableOpacity onPress={() => setSelectedState(null)}>
                         <Ionicons name="close-circle" size={20} color="#94A3B8" />
                     </TouchableOpacity>
-                ) : null}
+                )}
             </View>
 
-            <View style={styles.tabsContainer}>
+            {/* Subscription Filter */}
+            <View style={styles.filterSection}>
+                <Text style={styles.filterLabel}>Subscription:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsContainer}>
+                    {SUBSCRIPTION_FILTERS.map(filter => (
+                        <TouchableOpacity
+                            key={filter.id}
+                            style={[styles.filterChip, subscriptionFilter === filter.id && styles.filterChipActive]}
+                            onPress={() => setSubscriptionFilter(filter.id)}
+                        >
+                            <Text style={[styles.filterChipText, subscriptionFilter === filter.id && styles.filterChipTextActive]}>
+                                {filter.label}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
+                </ScrollView>
+            </View>
+
+            {/* Job Application Filter */}
+            <View style={styles.filterSection}>
+                <Text style={styles.filterLabel}>Job Application:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsContainer}>
+                    {JOB_APPLICATION_FILTERS.map(filter => (
+                        <TouchableOpacity
+                            key={filter.id}
+                            style={[styles.filterChip, jobApplicationFilter === filter.id && styles.filterChipActive]}
+                            onPress={() => setJobApplicationFilter(filter.id)}
+                        >
+                            <Text style={[styles.filterChipText, jobApplicationFilter === filter.id && styles.filterChipTextActive]}>
+                                {filter.label}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
+                </ScrollView>
+            </View>
+
+            {/* Status Tabs - Removed as per new API */}
+            {/* <View style={styles.tabsContainer}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsScrollContent}>
                     {STATUS_TABS.map(tab => (
                         <TouchableOpacity
@@ -366,7 +493,7 @@ const LeadsSearchScreen = ({ navigation }: any) => {
                         </TouchableOpacity>
                     ))}
                 </ScrollView>
-            </View>
+            </View> */}
 
             <View style={{ flex: 1 }}>
                 {loading && leads.length === 0 ? (
@@ -396,6 +523,49 @@ const LeadsSearchScreen = ({ navigation }: any) => {
                     />
                 )}
             </View>
+
+            {/* State Dropdown Modal */}
+            <Modal visible={showStateDropdown} transparent animationType="fade">
+                <TouchableOpacity 
+                    style={styles.modalOverlay} 
+                    activeOpacity={1} 
+                    onPress={() => setShowStateDropdown(false)}
+                >
+                    <View style={styles.stateDropdownModal}>
+                        <View style={styles.stateDropdownHeader}>
+                            <Text style={styles.stateDropdownTitle}>Select State</Text>
+                            <TouchableOpacity onPress={() => setShowStateDropdown(false)}>
+                                <Ionicons name="close" size={24} color="#0F172A" />
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView style={styles.stateList}>
+                            {states.map(state => (
+                                <TouchableOpacity
+                                    key={state.id}
+                                    style={[
+                                        styles.stateItem,
+                                        selectedState?.id === state.id && styles.stateItemSelected
+                                    ]}
+                                    onPress={() => {
+                                        setSelectedState(state);
+                                        setShowStateDropdown(false);
+                                    }}
+                                >
+                                    <Text style={[
+                                        styles.stateItemText,
+                                        selectedState?.id === state.id && styles.stateItemTextSelected
+                                    ]}>
+                                        {state.name}
+                                    </Text>
+                                    {selectedState?.id === state.id && (
+                                        <Ionicons name="checkmark" size={20} color={Colors.primary} />
+                                    )}
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                    </View>
+                </TouchableOpacity>
+            </Modal>
 
             <Modal visible={showPendingSheet} transparent animationType="slide">
                 <View style={styles.pendingSheetOverlay}>
@@ -531,6 +701,27 @@ const styles = StyleSheet.create({
     emptyContainer: { alignItems: 'center', paddingVertical: 80 },
     emptyText: { fontSize: 16, fontWeight: '600', color: '#94A3B8', marginTop: 12 },
     emptySubtext: { fontSize: 13, color: '#CBD5E1', marginTop: 4 },
+    // State Dropdown Styles
+    stateDropdownTrigger: { flex: 1, marginLeft: 8, justifyContent: 'center' },
+    stateDropdownText: { fontSize: 16, color: '#0F172A' },
+    placeholderText: { color: '#94A3B8' },
+    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
+    stateDropdownModal: { backgroundColor: '#FFF', borderRadius: 24, maxHeight: '70%', overflow: 'hidden' },
+    stateDropdownHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+    stateDropdownTitle: { fontSize: 18, fontWeight: '800', color: '#0F172A' },
+    stateList: { maxHeight: 400 },
+    stateItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+    stateItemSelected: { backgroundColor: '#EFF6FF' },
+    stateItemText: { fontSize: 15, color: '#0F172A', fontWeight: '500' },
+    stateItemTextSelected: { color: Colors.primary, fontWeight: '700' },
+    // Filter Styles
+    filterSection: { backgroundColor: '#FFF', paddingVertical: 12, paddingHorizontal: 15, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+    filterLabel: { fontSize: 12, fontWeight: '700', color: '#64748B', marginBottom: 8 },
+    filterChipsContainer: { flexDirection: 'row', gap: 8 },
+    filterChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: '#F1F5F9' },
+    filterChipActive: { backgroundColor: Colors.primary },
+    filterChipText: { fontSize: 13, fontWeight: '600', color: '#64748B' },
+    filterChipTextActive: { color: '#FFF' },
     pendingSheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
     pendingSheetContent: { backgroundColor: '#FFF', borderRadius: 24, padding: 24 },
     pendingSheetTitle: { fontSize: 18, fontWeight: '800', marginBottom: 12 },

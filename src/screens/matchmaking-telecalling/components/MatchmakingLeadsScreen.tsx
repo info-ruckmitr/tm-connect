@@ -31,10 +31,14 @@ const TABS = ['Today Leads', 'Social Media Leads'];
 
 const STATUS_TABS = [
     { id: 'all', label: 'All' },
-    { id: 'new', label: 'New' },
-    { id: 'pending', label: 'Pending' },
+    { id: 'new', label: 'Fresh' },
     { id: 'connected', label: 'Connected' },
     { id: 'not_connected', label: 'Not Connected' },
+    { id: 'not_interested', label: 'Not Interested' },
+    { id: 'callback_later', label: 'Callback Later' },
+    { id: 'agree_for_subscription', label: 'Agree Subscription' },
+    { id: 'agree_for_subscription_today', label: 'Agree Today' },
+    { id: 'pending', label: 'Pending' },
 ];
 
 interface MatchmakingLeadsScreenProps {
@@ -65,6 +69,62 @@ const MatchmakingLeadsScreen = ({ navigation, route }: MatchmakingLeadsScreenPro
     const [isSearching, setIsSearching] = useState(false);
     const [selectedStatus, setSelectedStatus] = useState('all');
     const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+
+    // Helper function to get status colors based on status value
+    const getStatusColors = (status: string): { backgroundColor: string; textColor: string } => {
+        const normalizedStatus = status.toLowerCase().trim();
+        
+        switch (normalizedStatus) {
+            case 'new':
+            case 'fresh':
+                return { backgroundColor: '#FEF3C7', textColor: '#92400E' }; // Yellow
+            case 'connected':
+                return { backgroundColor: '#DCFCE7', textColor: '#16A34A' }; // Green
+            case 'not connected':
+            case 'not_connected':
+                return { backgroundColor: '#FEE2E2', textColor: '#991B1B' }; // Red
+            case 'not interested':
+            case 'not_interested':
+                return { backgroundColor: '#FEE2E2', textColor: '#991B1B' }; // Red
+            case 'pending':
+                return { backgroundColor: '#FFEDD5', textColor: '#9A3412' }; // Orange
+            case 'agree for subscription':
+            case 'agree_for_subscription':
+                return { backgroundColor: '#D1FAE5', textColor: '#065F46' }; // Green variant
+            case 'agree for subscription today':
+            case 'agree_for_subscription_today':
+                return { backgroundColor: '#A7F3D0', textColor: '#047857' }; // Bright green
+            case 'callback later':
+            case 'callback_later':
+                return { backgroundColor: '#FED7AA', textColor: '#C2410C' }; // Orange variant
+            default:
+                return { backgroundColor: '#F3F4F6', textColor: '#6B7280' }; // Gray (fallback)
+        }
+    };
+
+    // Helper function to check if a registration date is within the "fresh" time window
+    // Fresh leads: Yesterday 6:01 PM to Today 6:00 PM
+    const isFreshLead = (registrationDate: string): boolean => {
+        try {
+            const regDate = new Date(registrationDate);
+            const now = new Date();
+            
+            // Calculate yesterday 6:01 PM
+            const yesterday6PM = new Date(now);
+            yesterday6PM.setDate(yesterday6PM.getDate() - 1);
+            yesterday6PM.setHours(18, 1, 0, 0); // 6:01 PM
+            
+            // Calculate today 6:00 PM
+            const today6PM = new Date(now);
+            today6PM.setHours(18, 0, 0, 0); // 6:00 PM
+            
+            // Check if registration date is within the fresh window
+            return regDate >= yesterday6PM && regDate <= today6PM;
+        } catch (error) {
+            console.error('Error checking fresh lead:', error);
+            return false;
+        }
+    };
 
     // Sync activeTab with route params
     useEffect(() => {
@@ -192,53 +252,63 @@ const MatchmakingLeadsScreen = ({ navigation, route }: MatchmakingLeadsScreenPro
 
                 if (activeTab === 0) {
                     // Format transporter leads (existing format)
-                    newLeads = response.data.data.map((lead: any) => ({
-                        id: String(lead.id || ''),
-                        name: lead.name || 'Unknown',
-                        tmid: String(lead.unique_id || ''),
-                        status: lead.status || 'New',
-                        statusColor: '#DCFCE7',
-                        statusTextColor: '#16A34A',
-                        state: lead.state || 'N/A',
-                        age: lead.dob ? calculateAge(lead.dob) : 'N/A',
-                        exp: lead.year_of_establishment || 'N/A',
-                        income: 'N/A',
-                        estb: lead.year_of_establishment || 'N/A',
-                        fleetSize: lead.fleet_size || 'N/A',
-                        avgKm: formatAvgKm(lead.average_km),
-                        lastCallTime: lead.last_call || 'Never',
-                        feedback: lead.feedback || 'Fresh Lead',
-                        registrationDate: lead.registration_date || 'N/A',
-                        subscriptionDate: lead.subscription || 'N/A',
-                        mobile: String(lead.mobile || ''),
-                        images: lead.images,
-                        role: lead.role,
-                    }));
+                    newLeads = response.data.data.map((lead: any) => {
+                        const status = lead.status || 'New';
+                        const colors = getStatusColors(status);
+                        
+                        return {
+                            id: String(lead.id || ''),
+                            name: lead.name || 'Unknown',
+                            tmid: String(lead.unique_id || ''),
+                            status: status,
+                            statusColor: colors.backgroundColor,
+                            statusTextColor: colors.textColor,
+                            state: lead.state || 'N/A',
+                            age: lead.dob ? calculateAge(lead.dob) : 'N/A',
+                            exp: lead.year_of_establishment || 'N/A',
+                            income: 'N/A',
+                            estb: lead.year_of_establishment || 'N/A',
+                            fleetSize: lead.fleet_size || 'N/A',
+                            avgKm: formatAvgKm(lead.average_km),
+                            lastCallTime: lead.last_call || 'Never',
+                            feedback: lead.feedback || 'Fresh Lead',
+                            registrationDate: lead.registration_date || 'N/A',
+                            subscriptionDate: lead.subscription || 'N/A',
+                            mobile: String(lead.mobile || ''),
+                            images: lead.images,
+                            role: lead.role,
+                        };
+                    });
                 } else {
                     // Format social media/tollfree leads (new format)
-                    newLeads = response.data.data.map((lead: any) => ({
-                        id: '',
-                        name: lead.name || 'Unknown',
-                        tmid: lead.unique_id ? String(lead.unique_id) : 'N/A', // Only use unique_id if available, avoid falling back to numeric ID
-                        status: 'New',
-                        statusColor: '#DBEAFE',
-                        statusTextColor: '#3B82F6',
-                        state: 'N/A',
-                        age: 'N/A',
-                        exp: 'N/A',
-                        income: 'N/A',
-                        estb: 'N/A',
-                        fleetSize: 'N/A',
-                        avgKm: 'N/A',
-                        lastCallTime: lead.chat_date_time || 'Never',
-                        feedback: lead.remarks || `${lead.source} Lead`,
-                        registrationDate: lead.created_at || 'N/A',
-                        subscriptionDate: 'N/A',
-                        mobile: String(lead.mobile || ''),
-                        images: null,
-                        role: lead.role || 'driver',
-                        source: lead.source,
-                    }));
+                    newLeads = response.data.data.map((lead: any) => {
+                        const status = lead.status || 'New';
+                        const colors = getStatusColors(status);
+                        
+                        return {
+                            id: '',
+                            name: lead.name || 'Unknown',
+                            tmid: lead.unique_id ? String(lead.unique_id) : 'N/A', // Only use unique_id if available, avoid falling back to numeric ID
+                            status: status,
+                            statusColor: colors.backgroundColor,
+                            statusTextColor: colors.textColor,
+                            state: 'N/A',
+                            age: 'N/A',
+                            exp: 'N/A',
+                            income: 'N/A',
+                            estb: 'N/A',
+                            fleetSize: 'N/A',
+                            avgKm: 'N/A',
+                            lastCallTime: lead.chat_date_time || 'Never',
+                            feedback: lead.remarks || `${lead.source} Lead`,
+                            registrationDate: lead.created_at || 'N/A',
+                            subscriptionDate: 'N/A',
+                            mobile: String(lead.mobile || ''),
+                            images: null,
+                            role: lead.role || 'driver',
+                            source: lead.source,
+                        };
+                    });
                 }
 
                 if (cursor) {

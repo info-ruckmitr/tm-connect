@@ -110,6 +110,7 @@ export const WELCOME_TELECALLING_ENDPOINTS = {
         GET_EARNINGS: '/welcome/performance/earnings',
         GET_BONUS: '/welcome/performance/bonus',
         GET_DASHBOARD: '/welcome-calling/dashboard',
+        GET_DASHBOARD_NEW: '/welcome-calling/dashboard-new',
         GET_PERFORMANCE: '/welcome-calling/performance',
         GET_TOP_PERFORMANCE: '/welcome-calling/top-performance',
         GET_SUBSCRIPTIONS: '/welcome-calling/subscriptions_as_assigned',
@@ -185,11 +186,12 @@ export const MATCHMAKING_TELECALLING_ENDPOINTS = {
 
     // Fresh Leads endpoint
     LEADS: {
-        GET_FRESH_LEADS: '/match-making/today-leads',
+        GET_FRESH_LEADS: '/match-making/today-leads-new',
         GET_ASSIGNED_LEADS: '/match-making/leads-by-assigned',
         GET_SOCIAL_LEAD_PROFILE: (mobile: string) => `/match-making/social-leads-profile/${mobile}`,
         INITIATE_IVR_CALL: '/match-making/ivr-call-initiated-match-making',
         GLOBAL_SEARCH_DRIVER: '/match-making/global-search-driver',
+        GET_USERS_DATA: '/match-making/users-data',
     },
 
     // Call Management endpoint
@@ -322,6 +324,11 @@ export const COMMON_ENDPOINTS = {
         MARK_READ: (id: string) => `/notifications/${id}/read`,
         MARK_ALL_READ: '/notifications/read-all',
     },
+
+    // States (no auth required)
+    STATES: {
+        GET_ALL: '/states',
+    },
 };
 
 /**
@@ -329,3 +336,4 @@ export const COMMON_ENDPOINTS = {
  * @deprecated Use role-specific endpoints instead
  */
 export const API_ENDPOINTS = WELCOME_TELECALLING_ENDPOINTS;
+

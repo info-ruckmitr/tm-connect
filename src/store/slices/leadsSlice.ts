@@ -10,22 +10,32 @@ export interface Lead {
     name: string;
     unique_id: string;
     mobile: string;
-    state: string;
+    email?: string | null;
+    state?: string; // For backward compatibility
+    state_id?: string;
+    state_name?: string;
     age: string | null;
+    dob?: string | null;
     experience: string | null;
     income: string | null;
     images: string | null;
     role: string;
-    status: string;
-    last_call: string | null;
-    last_call_time: string | null;
-    feedback: string | null;
+    status?: string;
+    call_status?: string;
+    last_call?: string | null;
+    last_call_time?: string | null;
+    feedback?: string | null;
     registration_date: string;
-    subscription_date: string | null;
+    subscription_date?: string | null;
+    subscription_status?: string;
+    subscription_end_at?: string;
+    payment_amount?: string;
+    applied_to_job?: boolean;
+    total_applied_jobs_count?: number;
     year_of_establishment?: string | null;
     fleet_size?: string | null;
     average_km?: string | null;
-    operational_segment?: string[] | null;
+    operational_segment?: string | string[] | null;
 }
 
 interface LeadsState {

@@ -362,6 +362,19 @@ export const PostedJobCard = ({
                 </View>
             </View>
 
+            {/* Called and Pending Call - Classic Style */}
+            <View style={styles.callStatusRow}>
+                <View style={styles.callStatusItem}>
+                    <Text style={styles.callStatusLabel}>Called: </Text>
+                    <Text style={styles.callStatusValue}>{item.called || 0}</Text>
+                </View>
+                <Text style={styles.callStatusSeparator}>|</Text>
+                <View style={styles.callStatusItem}>
+                    <Text style={styles.callStatusLabel}>Pending Call: </Text>
+                    <Text style={styles.callStatusValue}>{item.pending_call || 0}</Text>
+                </View>
+            </View>
+
             <View style={styles.postedJobFooter}>
                 {/* Tappable Assigned To */}
                 <TouchableOpacity
@@ -802,6 +815,36 @@ const styles = StyleSheet.create({
         fontSize: 12,
         fontWeight: '600',
         color: '#166534'
+    },
+    callStatusRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 12,
+        marginBottom: 12,
+        borderTopWidth: 1,
+        borderBottomWidth: 1,
+        borderColor: '#E2E8F0'
+    },
+    callStatusItem: {
+        flexDirection: 'row',
+        alignItems: 'center'
+    },
+    callStatusLabel: {
+        fontSize: 13,
+        fontWeight: '500',
+        color: '#64748B'
+    },
+    callStatusValue: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: '#0F172A'
+    },
+    callStatusSeparator: {
+        fontSize: 16,
+        fontWeight: '300',
+        color: '#CBD5E1',
+        marginHorizontal: 16
     },
     postedJobFooter: {
         flexDirection: 'row',

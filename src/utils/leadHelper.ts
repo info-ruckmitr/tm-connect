@@ -8,19 +8,28 @@ import { Lead } from '../store/slices/leadsSlice';
 /**
  * Get status badge colors based on status
  */
-export const getStatusColors = (status: string): { backgroundColor: string; textColor: string } => {
+export const getStatusColors = (status: string | null | undefined): { backgroundColor: string; textColor: string } => {
+    // Handle undefined/null status
+    if (!status) {
+        return { backgroundColor: '#F1F5F9', textColor: '#64748B' };
+    }
+    
     const statusLower = status.toLowerCase();
 
-    if (statusLower === 'new') {
-        return { backgroundColor: '#DBEAFE', textColor: '#1E40AF' };
+    if (statusLower === 'new' || statusLower === 'fresh') {
+        return { backgroundColor: '#FEF3C7', textColor: '#92400E' }; // Yellow
     } else if (statusLower === 'pending') {
-        return { backgroundColor: '#FFEDD5', textColor: '#9A3412' };
+        return { backgroundColor: '#FFEDD5', textColor: '#9A3412' }; // Orange
     } else if (statusLower === 'interested' || statusLower.includes('agree')) {
-        return { backgroundColor: '#DCFCE7', textColor: '#166534' };
-    } else if (statusLower.includes('not') || statusLower === 'rejected') {
-        return { backgroundColor: '#FEE2E2', textColor: '#991B1B' };
-    } else if (statusLower === 'follow-up' || statusLower === 'callback') {
-        return { backgroundColor: '#FEF3C7', textColor: '#92400E' };
+        return { backgroundColor: '#DCFCE7', textColor: '#166534' }; // Green
+    } else if (statusLower === 'agree_for_subscription_today' || statusLower === 'agree for subscription today') {
+        return { backgroundColor: '#A7F3D0', textColor: '#047857' }; // Bright green
+    } else if (statusLower.includes('not') || statusLower === 'rejected' || statusLower === 'not_interested') {
+        return { backgroundColor: '#FEE2E2', textColor: '#991B1B' }; // Red
+    } else if (statusLower === 'follow-up' || statusLower === 'callback' || statusLower === 'callback_later') {
+        return { backgroundColor: '#FED7AA', textColor: '#C2410C' }; // Orange variant
+    } else if (statusLower === 'connected') {
+        return { backgroundColor: '#DCFCE7', textColor: '#16A34A' }; // Green
     }
 
     // Default
@@ -73,30 +82,34 @@ export const formatDate = (dateStr: string | null | undefined): string => {
  * Format lead data for display
  */
 export const formatLeadForDisplay = (lead: Lead) => {
-    const colors = getStatusColors(lead.status);
+    const status = lead.status || lead.call_status || 'Pending';
+    const colors = getStatusColors(status);
 
     return {
         id: lead.id.toString(),
         name: lead.name,
         role: lead.role,
         tmid: lead.unique_id,
-        state: lead.state || 'N/A',
-        age: lead.age ? calculateAge(lead.age) : 'N/A',
+        state: lead.state_name || lead.state || 'N/A',
+        age: lead.age || lead.dob ? calculateAge(lead.age || lead.dob) : 'N/A',
         exp: lead.experience || 'N/A',
         income: lead.income || 'N/A',
         lastCall: lead.last_call || 'Never',
         lastCallTime: lead.last_call_time || 'Never',
         feedback: lead.feedback || 'Initial',
-        status: lead.status,
+        status: status,
         statusColor: colors.backgroundColor,
         statusTextColor: colors.textColor,
         registrationDate: lead.registration_date,
-        subscriptionDate: lead.subscription_date || 'N/A',
+        subscriptionDate: lead.subscription_status || 'N/A', // Use subscription_status instead of end date
+        subscriptionStatus: lead.subscription_status || 'N/A',
         mobile: lead.mobile,
         images: lead.images,
         estb: lead.year_of_establishment || 'N/A',
         fleetSize: lead.fleet_size || 'N/A',
         avgKm: lead.average_km || 'N/A',
+        appliedToJob: lead.applied_to_job || false,
+        totalAppliedJobsCount: lead.total_applied_jobs_count || 0,
         // Transporter-specific fields for TransporterProfileScreen
         Transport_Name: lead.name, // Usually transport name is used as name in list
         Year_of_Establishment: lead.year_of_establishment || 'N/A',
